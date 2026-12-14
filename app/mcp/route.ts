@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { getChatGPTUser } from '../chatgpt-auth';
+import { getSessionUser } from '../auth';
 import { isAdminEmail } from '../workbench-admin';
 
 const tool = {
@@ -35,7 +35,7 @@ function result(message: string, isError = false) {
 }
 
 async function replaceEmail(args: Record<string, unknown>) {
-  const user = await getChatGPTUser();
+  const user = await getSessionUser();
   const actor = user?.email.trim().toLowerCase() || '';
   if (!isAdminEmail(actor)) return result('此操作仅限已登录的 Nexora CI 总管理账号。', true);
   const db = env.DB;
@@ -67,7 +67,7 @@ async function replaceEmail(args: Record<string, unknown>) {
 }
 
 async function activateStaff(args: Record<string, unknown>) {
-  const user = await getChatGPTUser();
+  const user = await getSessionUser();
   const actor = user?.email.trim().toLowerCase() || '';
   if (!isAdminEmail(actor)) return result('此操作仅限已登录的总管理账号。', true);
   const db = env.DB;

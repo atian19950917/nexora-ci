@@ -1,6 +1,6 @@
 import { fundSchedule } from '../../../public/brvm-calendar.mjs';
 import { env } from 'cloudflare:workers';
-import { getChatGPTUser } from '../../chatgpt-auth';
+import { getSessionUser, hashPassword } from '../../auth';
 import { isAdminEmail } from '../../workbench-admin';
 
 export const dynamic = 'force-dynamic';
@@ -91,15 +91,15 @@ function publicProfile(row: Client) {
 }
 
 async function session() {
-  const user = await getChatGPTUser();
+  const user = await getSessionUser();
   if (!user) throw new RequestError('请先登录', 401);
   const db = env.DB;
   if (!db || !config.NEXORA_ADMIN_EMAIL) throw new RequestError('工作台尚未完成配置', 503);
-  const email = user.email.trim().toLowerCase();
+  const email = user.email;
   const row = await db.prepare('SELECT * FROM staff WHERE email = ?').bind(email).first<Staff>();
-  if (isAdminEmail(email)) return { db, name: admin, staffName: row?.name ?? null, access: all };
+  if (isAdminEmail(email)) return { db, email, name: admin, staffName: row?.name ?? null, access: all };
   if (!row) throw new RequestError('此邮箱尚未获得工作台访问权限', 403);
-  return { db, name: row.name, staffName: row.name, access: JSON.parse(row.permissions) as string[] };
+  return { db, email, name: row.name, staffName: row.name, access: JSON.parse(row.permissions) as string[] };
 }
 
 function failure(error: unknown) {
@@ -110,7 +110,7 @@ function failure(error: unknown) {
 
 export async function GET() {
   try {
-    const { db, name, staffName, access } = await session();
+    const { db, email, name, staffName, access } = await session();
     const isAdmin = name === admin;
     const list = isAdmin
       ? db.prepare('SELECT * FROM clients WHERE deleted_at IS NULL ORDER BY rowid DESC')
@@ -138,15 +138,22 @@ export async function GET() {
       return view;
     });
     const staff = isAdmin ? (await db.prepare('SELECT * FROM staff').all<Staff>()).results : [];
+    const passwords = isAdmin ? new Set((await db.prepare('SELECT email FROM staff_auth').all<{ email: string }>()).results.map(row => row.email)) : new Set<string>();
     const trash = access.includes('客户档案') ? (await (isAdmin
       ? db.prepare('SELECT key, customer_id, owner, version, deleted_at, json_extract(profile, ?) AS name FROM clients WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC').bind('$.name')
       : db.prepare('SELECT key, customer_id, owner, version, deleted_at, json_extract(profile, ?) AS name FROM clients WHERE deleted_at IS NOT NULL AND owner = ? ORDER BY deleted_at DESC').bind('$.name', name)).all()).results : [];
     return response({
-      role: name, staffName, access, clients, trash,
+      role: name, staffName, email, access, clients, trash,
+      selfHasPassword: passwords.has(email) || !isAdmin,
       logs: access.includes('历史变更') ? (await logs.all()).results : [],
       staff: isAdmin ? [...new Set([...employees, ...staff.map(row => row.name)])].map(employee => {
         const row = staff.find(person => person.name === employee);
-        return { name: employee, email: row?.email ?? '', permissions: row ? JSON.parse(row.permissions) : defaults };
+        const staffEmail = (row?.email ?? '').toLowerCase();
+        return {
+          name: employee, email: row?.email ?? '',
+          permissions: row ? JSON.parse(row.permissions) : defaults,
+          hasPassword: Boolean(staffEmail) && passwords.has(staffEmail),
+        };
       }) : [],
     });
   } catch (error) { return failure(error); }
@@ -275,7 +282,7 @@ function points(profile: Data, operation: unknown, rawAmount: unknown) {
 
 export async function POST(request: Request) {
   try {
-    const { db, name, staffName, access } = await session();
+    const { db, email, name, staffName, access } = await session();
     if (request.headers.get('origin') !== new URL(request.url).origin || !request.headers.get('content-type')?.startsWith('application/json')) {
       throw new RequestError('请求来源无效', 403);
     }
@@ -292,6 +299,26 @@ export async function POST(request: Request) {
     const audit = (action: string) => db.prepare(
       'INSERT INTO history (id, actor, date, action) SELECT ?, ?, ?, ? WHERE changes() = 1',
     ).bind(crypto.randomUUID(), staffName || name, new Date().toISOString(), action);
+    if (body.action === 'password') {
+      // 总管理员可重置任何员工邮箱的密码；员工只能修改自己的密码。
+      const target = value(body.email, 254).toLowerCase();
+      if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) throw new RequestError('请填写有效邮箱');
+      const isSelf = target === email;
+      if (name !== admin && !isSelf) throw new RequestError('没有管理权限', 403);
+      if (!isSelf) {
+        const linked = await db.prepare('SELECT 1 FROM staff WHERE lower(email) = ?').bind(target).first();
+        if (!linked && !isAdminEmail(target)) throw new RequestError('该邮箱不属于任何员工', 400);
+      }
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (password.length < 10 || password.length > 200) throw new RequestError('密码长度需为 10 至 200 位');
+      const hashed = await hashPassword(password);
+      await db.batch([
+        db.prepare('INSERT INTO staff_auth (email, iterations, salt, hash, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET iterations = excluded.iterations, salt = excluded.salt, hash = excluded.hash, updated_at = excluded.updated_at')
+          .bind(target, hashed.iterations, hashed.salt, hashed.hash, new Date().toISOString()),
+        audit('设置登录密码 · ' + target),
+      ]);
+      return response({ ok: true });
+    }
     if (body.action === 'staff') {
       if (name !== admin) throw new RequestError('没有管理权限', 403);
       if (typeof body.name !== 'string' || !(await knownEmployee(db, body.name))) throw new RequestError('负责人无效');

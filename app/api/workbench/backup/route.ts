@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { getChatGPTUser } from '../../../chatgpt-auth';
+import { getSessionUser } from '../../../auth';
 import { isAdminEmail } from '../../../workbench-admin';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,7 @@ const headers = {
 };
 
 export async function GET() {
-  const user = await getChatGPTUser();
+  const user = await getSessionUser();
   if (!user) {
     return Response.json({ error: '请先登录工作台' }, { status: 401, headers });
   }
@@ -19,6 +19,7 @@ export async function GET() {
   }
   try {
     const db = env.DB;
+    if (!db) throw new Error('数据库尚未配置');
     const [clients, staff, history] = await db.batch([
       db.prepare('SELECT * FROM clients ORDER BY rowid'),
       db.prepare('SELECT * FROM staff ORDER BY rowid'),

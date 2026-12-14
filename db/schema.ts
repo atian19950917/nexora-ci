@@ -21,3 +21,11 @@ export const history = sqliteTable('history', {
   date: text().notNull(),
   action: text().notNull(),
 });
+
+export const staffAuth = sqliteTable('staff_auth', {
+  email: text().primaryKey().notNull(),
+  iterations: integer().notNull(),
+  salt: text().notNull(),
+  hash: text().notNull(),
+  updatedAt: text('updated_at').notNull(),
+});

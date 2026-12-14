@@ -23,6 +23,17 @@ const worker = {
         },
       };
     }
+    const url = new URL(request.url);
+    // 登录 Cookie 带 Secure，明文 HTTP 一定要先跳 HTTPS，否则登录会静默失败。
+    if (url.protocol === "http:") {
+      url.protocol = "https:";
+      return Response.redirect(url.toString(), 301);
+    }
+    // 旧站曾同时挂在 www 上，这里统一 301 到主域，避免两套入口并存。
+    if (url.hostname.startsWith("www.")) {
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.toString(), 301);
+    }
     return runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
   },
 };

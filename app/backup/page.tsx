@@ -1,10 +1,10 @@
-import { requireChatGPTUser } from '../chatgpt-auth';
+import { requireSessionUser } from '../auth';
 import { isAdminEmail } from '../workbench-admin';
 
 export const dynamic = 'force-dynamic';
 
 export default async function BackupPage() {
-  const user = await requireChatGPTUser('/backup');
+  const user = await requireSessionUser('/backup');
   const isAdmin = isAdminEmail(user.email.trim().toLowerCase());
   return (
     <main style={{ maxWidth: 560, margin: '12vh auto', padding: 24 }}>
