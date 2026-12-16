@@ -126,12 +126,20 @@ function fundCard(label,cs,type,totalLabel){
  return `<div class="card fund-card"><h3>${label}</h3><dl><div><dt>当日${label}</dt><dd>${amounts(cs,type,true)}</dd></div><div><dt>${totalLabel}</dt><dd>${amounts(cs,type)}</dd></div></dl></div>`;
 }
 function depositCustomerSummary(clients){
- const customers=clients.filter(c=>(c.records||[]).some(row=>row.type==='入金'));
- const rows=customers.map(c=>[
-   esc(c.name),esc(c.id),esc(c.owner||'未分配'),amounts([c],'入金',true),amounts([c],'入金'),
- ]);
- return '<h3 class="fund-detail-title">按客户汇总</h3>'+
-   table(['客户','客户 ID','业务员','当日入金（UTC+0）','总入金'],rows);
+ const dailyCustomers=clients.filter(c=>(c.records||[]).some(row=>row.type==='入金'&&row.date===today()));
+ const dailyRows=dailyCustomers.map(c=>{
+   const records=(c.records||[]).filter(row=>row.type==='入金'&&row.date===today());
+   return [esc(c.name),esc(c.id),esc(c.owner||'未分配'),records.length,amounts([c],'入金',true)];
+ });
+ const totalCustomers=clients.filter(c=>(c.records||[]).some(row=>row.type==='入金'));
+ const totalRows=totalCustomers.map(c=>{
+   const records=(c.records||[]).filter(row=>row.type==='入金');
+   return [esc(c.name),esc(c.id),esc(c.owner||'未分配'),records.length,amounts([c],'入金')];
+ });
+ return '<h3 class="fund-detail-title">当日入金 · 按客户汇总（UTC+0）</h3>'+
+   (dailyRows.length?table(['客户','客户 ID','业务员','当日笔数','当日入金'],dailyRows):'<p class="fund-empty">今日暂无客户入金</p>')+
+   '<h3 class="fund-detail-title">总入金 · 按客户累计汇总</h3>'+
+   (totalRows.length?table(['客户','客户 ID','业务员','累计笔数','总入金'],totalRows):'<p class="fund-empty">暂无入金记录</p>');
 }
 function dailyFundsByOwner(clients,type,label){
  const groups=new Map();
