@@ -181,10 +181,24 @@ function fundDetails(cs,type,label,onlyToday){
  return `<h3 class="fund-detail-title">${onlyToday?'当日':'总'}${label} · ${rows.length} 笔${onlyToday?'（UTC+0）':''}</h3>`+
    (rows.length?fundsByOwner(cs,type,label,onlyToday)+'<h3 class="fund-detail-title">逐笔流水</h3>'+detail:detail);
 }
+function separateFlow(cs,type,label,opened,onlyToday=false){
+ const isDeposit=type==='入金';
+ const flow=isDeposit?(onlyToday?'当日入金':'总入金'):type;
+ const heading=isDeposit?flow+(onlyToday?'（UTC+0）':''):label+'明细';
+ const date=today();
+ const rows=cs.flatMap(client=>(client.records||[])
+   .filter(row=>row.type===type&&(!onlyToday||row.date===date)).map(row=>({client,row})))
+   .sort((a,b)=>String(b.row.date||'').localeCompare(String(a.row.date||'')));
+ const detail=rows.length ? table(['日期（UTC+0）','客户','业务员','类型','金额'],
+   rows.map(({client,row})=>[esc(row.date),esc(client.name),esc(client.owner||'未分配'),esc(row.kind||label),money(row.amount,row.currency)]))
+   : '<p class="fund-empty">暂无流水</p>';
+ return `<details class="fund-detail" data-flow="${flow}" ${opened.has(flow)?'open':''}><summary>${heading} <span>${rows.length} 笔</span></summary>${fundsByOwner(cs,type,label,onlyToday)}${isDeposit&&rows.length?'<h3 class="fund-detail-title">逐笔流水</h3>':''}${rows.length||!isDeposit?detail:''}</details>`;
+}
 function boardResults(opened=new Set()){
  const cs=boardRows();
  return `<div class="cards metric-grid fund-stats">${fundCard('入金',cs,'入金',opened)}${fundCard('提款',cs,'出金',opened)}</div>
- <div class="cards metric-grid supplementary-stats">${customerMetric('实名客户',cs.filter(c=>c.stages?.[0]),opened)}${customerMetric('客户绑卡',cs.filter(bound),opened,true)}</div>`;
+ <div class="cards metric-grid supplementary-stats">${customerMetric('实名客户',cs.filter(c=>c.stages?.[0]),opened)}${customerMetric('客户绑卡',cs.filter(bound),opened,true)}</div>`+
+   separateFlow(cs,'入金','入金',opened,true)+separateFlow(cs,'入金','入金',opened)+separateFlow(cs,'出金','出金',opened);
 }
 function boardExport(detail){
  const cs=boardRows();

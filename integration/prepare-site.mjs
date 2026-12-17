@@ -9,11 +9,12 @@ const manifest=JSON.parse(readFileSync(resolve(root,'integration/manifest.json')
 const read=p=>readFileSync(p,'utf8').replaceAll('\r\n','\n');
 if(!existsSync(resolve(dest,'app/chatgpt-auth.ts')) || existsSync(resolve(dest,'app/auth.ts')))throw Error('Wrong project');
 const changes=[];
-for(const [p,{src,before}] of Object.entries(manifest)){
+for(const [p,{src,before,accepted=[]}] of Object.entries(manifest)){
   const path=resolve(dest,p), content=read(resolve(root,src));
   const old=existsSync(path)?read(path):null;
   if(old===content)continue;
-  if((old===null?null:createHash('sha256').update(old).digest('hex'))!==before)throw Error('Local changes: '+p);
+  const digest=old===null?null:createHash('sha256').update(old).digest('hex');
+  if(digest!==before&&!accepted.includes(digest))throw Error('Local changes: '+p);
   changes.push({path,content});
 }
 for(const {path,content} of changes){
