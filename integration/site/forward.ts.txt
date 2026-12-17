@@ -1,0 +1,33 @@
+import { env } from 'cloudflare:workers';
+import { getChatGPTUser } from './chatgpt-auth';
+import { endpoint, sign, usable, type Operation } from '../lib/bridge';
+
+function error(status:number, message:string) {
+  return Response.json({error:message},{status,headers:{'cache-control':'no-store'}});
+}
+export async function forward(op:Operation, request?:Request) {
+  const user = await getChatGPTUser();
+  if (!user) return error(401,'请先登录');
+  const secret = (env as typeof env & {WORKBENCH_BRIDGE_KEY?:string}).WORKBENCH_BRIDGE_KEY;
+  if (!usable(secret)) return error(503,'共享连接未配置');
+  if (request && (!request.headers.get('content-type')?.startsWith('application/json') ||
+      ((op==='write'||request.headers.has('origin')) && request.headers.get('origin')!==new URL(request.url).origin))) {
+    return error(403,'请求来源无效');
+  }
+  try {
+    const body = request ? await request.text() : '';
+    if (body.length>2000000) return error(413,'记录过大');
+    const raw = JSON.stringify({op,email:user.email.trim().toLowerCase(),time:Date.now(),nonce:crypto.randomUUID(),body});
+    const res = await fetch(endpoint,{
+      method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
+      headers:{'content-type':'application/json','x-workbench-signature':await sign(secret,raw)},
+      body:raw
+    });
+    if (!res.headers.get('content-type')?.includes('application/json')) throw new Error();
+    const headers = new Headers({'content-type':'application/json','cache-control':'private, no-store','x-content-type-options':'nosniff'});
+    if (op==='backup' && res.ok) headers.set('content-disposition','attachment; filename="Nexora-shared-'+Date.now()+'.json"');
+    return new Response(res.body,{status:res.status,headers});
+  } catch {
+    return error(503,'共享连接中断，请刷新核对保存结果后再操作');
+  }
+}

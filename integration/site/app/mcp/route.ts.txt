@@ -1,0 +1,51 @@
+import { forward } from '../forward';
+const tool = {
+  name: 'replace_staff_login_email',
+  description: 'Replace one existing Nexora CI staff login email after an explicit instruction from an authenticated workbench administrator. Preserves the staff member’s permissions and customer assignments. Requires the expected old email. Does not send an invitation.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      staff_name: { type: 'string' },
+      old_email: { type: 'string' },
+      new_email: { type: 'string' },
+    },
+    required: ['staff_name', 'old_email', 'new_email'],
+    additionalProperties: false,
+  },
+};
+
+const addTool = {
+  name: 'activate_staff_login',
+  description: 'Create and authorize a new Nexora CI staff member, or bind an unconfigured staff slot, with standard staff permissions. A workbench administrator must explicitly authorize the name and email. Does not replace an active binding or send an invitation.',
+  inputSchema: {
+    type: 'object',
+    properties: { staff_name: { type: 'string' }, email: { type: 'string' } },
+    required: ['staff_name', 'email'],
+    additionalProperties: false,
+  },
+};
+
+type Rpc = { id?: string | number | null; method?: string; params?: { name?: string; arguments?: Record<string, unknown> } };
+
+export async function POST(request: Request) {
+  let rpc: Rpc;
+  try {
+    rpc = await request.clone().json();
+    if (!rpc || typeof rpc !== 'object' || Array.isArray(rpc)) throw new Error();
+  } catch {
+    return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } });
+  }
+  const response = (payload: unknown) => Response.json({ jsonrpc: '2.0', id: rpc.id ?? null, result: payload }, {
+    headers: { 'Cache-Control': 'private, no-store' },
+  });
+  switch (rpc.method) {
+    case 'server/discover':
+      return response({ supportedVersions: ['2026-07-28'], capabilities: { tools: {} } });
+    case 'tools/list':
+      return response({ tools: [tool, addTool] });
+    case 'tools/call':
+      return forward('mcp',request);
+    default:
+      return Response.json({ jsonrpc: '2.0', id: rpc.id ?? null, error: { code: -32601, message: 'Method not found' } });
+  }
+}

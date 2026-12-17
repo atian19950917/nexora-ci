@@ -1,0 +1,274 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nexora CI 工作台</title><style>*{box-sizing:border-box}body{margin:0;background:#f0f6f2;color:#17392e;font:16px system-ui}header{background:#093c2c;color:white;padding:22px;border-bottom:5px solid #e9ad32}h1{margin:0 0 16px}nav{display:flex;flex-wrap:wrap;gap:8px}button,input,select,textarea{font:inherit;padding:10px;border:1px solid #d5dfd9;border-radius:8px;background:white;color:inherit}button{cursor:pointer}nav button{background:#185440;color:white;border:0}.primary{background:#08734b;color:white;border:0}main{padding:24px;max-width:1600px;margin:auto}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin:20px 0}.card{background:white;border:1px solid #dce5df;border-top:3px solid #e4a42b;border-radius:14px;padding:20px}.num{font-size:27px;font-weight:bold;margin:10px 0}.panel{background:white;border:1px solid #dce5df;border-radius:12px;padding:16px;overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:left;padding:18px 12px;border-bottom:1px solid #e4ebe6}th{background:#eef5f0}a{color:#08734b;cursor:pointer;text-decoration:underline}progress{accent-color:#08734b;width:120px;height:8px}small{color:#667b72}dialog{width:min(780px,96vw);max-height:92vh;border:0;border-radius:16px;padding:22px;color:inherit}dialog::backdrop{background:#153e3299}details{border:1px solid #dce5df;border-radius:10px;margin:12px 0;overflow:hidden}summary{padding:14px;background:#f0f6f2;font-weight:bold;cursor:pointer}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:15px}label{display:grid;gap:6px}input,select,textarea{width:100%;min-width:0}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bar input,.bar select{width:auto}fieldset{border:1px solid #dce5df;border-radius:9px;margin:12px;padding:8px}.notice{background:#fff6dc;padding:12px;border-radius:8px}@media(max-width:600px){main{padding:14px}.fields{grid-template-columns:1fr}header{padding:16px}}header{position:fixed;inset:0 auto 0 0;width:226px;padding:26px 18px;border:0;overflow:auto}.brand{padding:18px 12px;margin-bottom:22px;border-radius:10px;background:#fff;color:#0b3b2c}.brand strong,.brand small{display:block}.brand strong{font-size:30px;letter-spacing:-.05em}.brand small{margin-top:6px}nav{display:grid;gap:5px}nav button{text-align:left;background:transparent;padding:12px 14px}nav button[aria-current=page],nav button:hover{background:#195642;color:#ffe5a3}main{margin-left:226px;padding:28px 32px;max-width:none}main>div.bar{padding-bottom:14px;border-bottom:1px solid #dce7e0;margin-bottom:20px}#view h1{font-size:34px;margin-bottom:8px}.actions{justify-content:flex-end;margin:16px 0}.filters{gap:12px;align-items:end}.filters input,.filters select{max-width:100%;width:auto}.filters>input{min-width:min(100%,225px)}.filters label{font-size:14px}.board{display:grid;grid-template-columns:repeat(4,minmax(170px,1fr));gap:12px}.board section{background:#f1f7f3;padding:14px;border-radius:12px;min-height:145px}.board h3{margin:0;font-size:16px}.board h3 span{margin-left:6px;color:#08704a}.board section>p{text-align:center;color:#557065;margin-top:32px}.board-client{margin-top:10px;background:white;border-radius:8px;padding:8px}.board-client button{padding:3px;border:0;color:#08704a}.board-client small{display:block;padding:3px}.wide{grid-column:1/-1}.ledger{padding:8px 15px}.ledger fieldset{margin:10px 0}@media(max-width:850px){header{position:static;width:auto}nav{display:flex;flex-wrap:wrap}.brand{display:inline-block;margin-bottom:12px}main{margin:0;padding:16px}.actions{justify-content:flex-start}}main{max-width:1580px;padding:24px clamp(16px,3vw,40px)}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px;margin:14px 0}.card{padding:14px 16px}.num{font-size:clamp(20px,2.2vw,27px);margin:6px 0 0}.board section{min-height:120px}.board section>p{margin-top:20px}dialog{width:min(850px,calc(100% - 24px));overscroll-behavior:contain;overflow-anchor:none}dialog details:first-of-type summary{background:#e3f1e9}@media(max-width:520px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:11px}.board{grid-template-columns:repeat(2,minmax(0,1fr))}.brand strong{font-size:24px}}</style><link rel="stylesheet" href="/workbench-layout.css"><link rel="icon" href="/nexora-logo.webp"><header><div class="brand"><img src="/nexora-logo.webp" alt="Nexora Securities" width="1024" height="1024"></div><p class="brand-label">科特迪瓦工作台</p><nav id="nav" aria-label="工作台导航"></nav><span class="private-label">私人工作台</span></header><main><div class="topbar"><div class="breadcrumb">工作台 <span aria-hidden="true">/</span> <b id="active-page"></b> <span id="identity"></span></div><div class="topbar-actions"><span class="market">BRVM · XOF · UTC+0</span><a target="_top" href="/signout-with-chatgpt?return_to=%2F">退出</a></div></div><p id="status" role="status">正在读取工作台…</p><div id="view"></div></main><dialog id="dlg"></dialog><script>
+const ownerCode=name=>Object.hasOwn(db.invitationCodes||{},name)?esc(db.invitationCodes[name]):'—';
+let owners=[];const pages=['客户档案','交易看板','积分权益','历史变更','信息一致性','风险与合规检查','待办事项','权限管理','回收站'];let db={clients:[],logs:[],staff:[],access:[]},page=pages[1],role='',query='',draft;const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),today=()=>new Date().toISOString().slice(0,10),curr=['XOF','EUR','USD'],money=(n,c)=>Number(n||0).toLocaleString('en-US')+' '+c;const visible=()=>db.clients.filter(c=>role==='总管理'||c.owner===role),allowed=p=>role==='总管理'||db.access.includes(p==='回收站'?'客户档案':p);function table(h,r){return '<div class="panel"><table><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+r.map(a=>'<tr>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}function card(t,v){return `<div class="card">${t}<div class="num">${v}</div></div>`}function render(){ $('nav').innerHTML=[pages[1],pages[0],pages[4],pages[5],pages[3],pages[2],pages[6],pages[8],pages[7]].filter(allowed).map(p=>`<button aria-current="${p===page?'page':'false'}" onclick="page='${p}';render()">${p}</button>`).join('');$('identity').textContent=role;$('active-page').textContent=page;let cs=visible(),v=page===pages[1]?'':`<h1>${page}</h1>`;if(page===pages[0]){let filtered=cs.filter(c=>[c.name,c.id,c.phone,c.owner,c.note].join(' ').toLowerCase().includes(query.toLowerCase()));v+=`<p>查找客户，查看注册日期、会员等级和资金记录。</p><div class="bar"><button onclick="refresh()">刷新</button><button onclick="exportCSV()">导出</button><button class="primary" onclick="edit()">＋ 新增客户</button></div><div class="cards">${card('客户总数',cs.length)}${card('已实名',cs.filter(c=>c.stages?.[0]).length)}${card('已绑卡',cs.filter(bound).length)}${card('认缴到期',cs.flatMap(c=>[...(c.extra?.['IPO 申购记录']||[]),...(c.extra?.['FPO 申购记录']||[])]).filter(r=>r['认缴截止']&&r['参与及完成状态']!=='已完成'&&Date.parse(r['认缴截止']+'Z')<=Date.now()).length)}</div><input placeholder="搜索客户、ID、手机号、负责人或备注" value="${esc(query)}" oninput="query=this.value;listOnly()"><div id="list">${clientList(filtered)}</div>`}else if(page===pages[1]){v+=boardView()}else if(page===pages[2]){v+='<p>手续费最低5%；达到5%后才可兑换 USD。签到每日最多3次，签到奖励分值由管理员按实际规则登记。</p>'+table(['客户','已邀请好友','已激活好友','累计签到积分','可用积分','AI手续费','累计兑换USD','操作'],cs.map(c=>[esc(c.name),c.invited||0,c.invites||0,c.signPoints||0,c.points||0,(c.fee??30)+'%',c.usd||0,`<button onclick="points('${c.key}')">积分操作</button>`]))}else if(page===pages[3]){v+=table(['时间','操作者','操作'],db.logs.filter(l=>role==='总管理'||l.role===role).map(l=>[esc(l.date),esc(l.role),esc(l.text)]))}else if(page===pages[4]){v+=table(['客户','检查结果'],cs.map(c=>[esc(c.name),esc(customerIssues(c).join('；')||'资料检查通过')]))}else if(page===pages[5]){v+='<p>仅检查资料完整性，不代表实际合规认证。</p>'+table(['客户','KYC','绑定状态','绑卡记录'],cs.map(c=>[esc(c.name),c.stages?.[0]?'已登记':'待核实',bound(c)?'已绑定':'未绑定',c.cards?.length||0]))}else if(page===pages[6]){v+=table(['负责人','客户','累计入金','剩余目标'],cs.map(c=>[c,(c.records||[]).filter(r=>r.type==='入金'&&r.currency==='XOF').reduce((s,r)=>s+Number(r.amount),0)]).filter(([,n])=>n<50000).map(([c,n])=>[esc(c.owner),esc(c.name),money(n,'F'),money(50000-n,'F')]))}else if(page===pages[8]){v+=(db.trash?.length?table(['客户','客户 ID','负责人','移入时间（UTC）','操作'],db.trash.map(c=>[esc(c.name),esc(c.customer_id),esc(c.owner),esc(c.deleted_at),`<button onclick="restoreClient('${c.key}')">恢复</button>`])):'<p>回收站为空</p>')}else if(page===pages[7]){if(role==='总管理')v+=`<section class="card"><h2>数据库备份</h2><p>包含客户档案、回收站、员工权限和操作历史。</p><a href="/backup" target="_blank" rel="noopener">打开备份下载页</a></section>`;v+='<h2>业务员邀请码</h2>'+table(['业务员','邀请码'],Array.from(Object.entries(db.invitationCodes||{}),([name,code])=>[esc(name),esc(code)]));v+=db.staff.map((o,i)=>`<form class="card" onsubmit="staff(event,${i})"><h2>${esc(o.name)} <small>邀请码 ${ownerCode(o.name)}</small></h2><label>登录邮箱<input name="email" type="email" value="${esc(o.email)}"></label><div class="bar">${pages.slice(0,7).map(p=>`<label style="display:flex"><input style="width:auto" type="checkbox" name="permission" value="${p}" ${o.permissions.includes(p)?'checked':''}>${p}</label>`).join('')}</div><button class="primary">保存权限</button></form>`).join('')}$('view').innerHTML=v}
+async function staff(event,index){event.preventDefault();const f=new FormData(event.currentTarget);await mutate({action:'staff',revision:db.staff[index].revision,name:db.staff[index].name,email:f.get('email'),permissions:f.getAll('permission')})}
+let boardQuery='',dateStart='',dateEnd='',boardSort='updated';
+function boardRows(){
+ const q=boardQuery.trim().toLowerCase();
+ const rows=visible().filter(c=>(!dateStart||c.date&&c.date>=dateStart)&&(!dateEnd||c.date&&c.date<=dateEnd)&&(!q||[c.name,c.id,c.phone,c.note,...Object.values(c.extra||{}).flat().map(r=>r['产品名称或代码'])].join(' ').toLowerCase().includes(q)));
+ if(boardSort==='date')rows.sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ if(boardSort==='name')rows.sort((a,b)=>a.name.localeCompare(b.name,'zh'));
+ if(boardSort==='updated')rows.sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''));
+ return rows;
+}
+function bound(c){return Boolean(c.cards?.length)}
+function stage(c){const i=[0,1,2].findIndex(k=>!c.stages?.[k]);return i<0?3:i}
+function dueRows(c,now){
+ return ['IPO 申购记录','FPO 申购记录'].flatMap(kind=>(c.extra?.[kind]||[])
+   .filter(row=>row['认缴截止']&&!['已完成','已取消'].includes(row['参与及完成状态'])&&Date.parse(row['认缴截止']+'Z')<=now)
+   .map(row=>({kind,row})));
+}
+function todayMaturities(clients,date){
+ const products=[['基金参与记录','基金'],['IPO 申购记录','IPO'],['FPO 申购记录','FPO']];
+ const due=[];
+ for(const client of clients){
+   for(const [section,type] of products){
+     for(const row of client.extra?.[section]||[]){
+       if(['已完成','已取消'].includes(row['参与及完成状态']))continue;
+       const end=type==='基金'
+         ?fundSchedule(row['参与日期']||'',row['基金期限（天）']||'',date)?.end
+         :row['认缴截止'];
+       if(end?.split('T')[0]===date)due.push({client,type,row,end});
+     }
+   }
+ }
+ return due;
+}
+function maturityReminder(){
+ const date=today();
+ const due=todayMaturities(visible(),date);
+ if(!due.length)return '';
+ const customers=new Set(due.map(({client})=>client.key)).size;
+ const rows=due.map(({client,type,row,end})=>[
+   esc(client.name),esc(client.id),esc(client.owner||'未分配'),type,
+   esc(row['产品名称或代码']||'—'),esc(end.replace('T',' ')),
+ ]);
+ return `<details open class="fund-detail"><summary>今日到期提醒 · ${customers} 位客户 · ${due.length} 笔</summary>${table(['客户','客户 ID','负责人','类型','产品','结束或认缴截止（UTC+0）'],rows)}</details>`;
+}
+function boardView(){return `<div class="board-heading"><div><p class="location">CÔTE D’IVOIRE / ABIDJAN</p><h1>交易看板</h1><p>从开户到提现，查看客户当前进度和待处理事项。</p></div><div class="bar actions"><button onclick="boardExport(true)">导出资金流水</button><button onclick="boardExport(false)">导出汇总</button>${allowed('客户档案')?'<button class="primary" onclick="edit()">＋ 新增客户</button>':''}</div></div><div id="board-stats">${boardStats()}</div>${maturityReminder()}<div class="panel workflow-panel"><div class="bar filters"><input aria-label="搜索客户" placeholder="搜索客户、手机号、产品或备注" value="${esc(boardQuery)}" oninput="boardQuery=this.value;updateBoard()"><label>注册日期起<input type="date" value="${esc(dateStart)}" onchange="dateStart=this.value;updateBoard()"></label><label>注册日期止<input type="date" value="${esc(dateEnd)}" onchange="dateEnd=this.value;updateBoard()"></label><label>排序<select onchange="boardSort=this.value;updateBoard()"><option value="updated">最近更新</option><option value="date" ${boardSort==='date'?'selected':''}>注册日期</option><option value="name" ${boardSort==='name'?'selected':''}>客户名称</option></select></label></div><div id="board-columns">${boardColumns()}</div></div><div id="board-results">${boardResults()}</div>`}
+function updateBoard(){
+ const results=$('board-results');
+ const opened=new Set([...results.querySelectorAll('.fund-detail[open]')].map(section=>section.dataset.flow));
+ $('board-stats').innerHTML=boardStats();
+ const columns=$('board-columns');
+ const stages=new Set([...columns.querySelectorAll('.stage-fold[open]')].map(item=>item.dataset.stage));
+ columns.innerHTML=boardColumns(stages);
+ results.innerHTML=boardResults(opened);
+}
+let activeBoardDetail=null;
+function customerIssues(c){
+ const issues=[];
+ if(!c.name)issues.push('缺少客户名称');
+ if(!c.id)issues.push('缺少客户 ID');
+ if(c.stages?.[1]&&!c.stages?.[0])issues.push('已标记入金，尚未勾选实名认证');
+ if(c.stages?.[2]&&!c.stages?.[1])issues.push('已标记提现，尚未勾选入金阶段');
+ return issues;
+}
+function toggleBoardDetail(key){
+ activeBoardDetail=activeBoardDetail===key?null:key;
+ for(const button of $('board-stats').querySelectorAll('[data-board-detail]')){
+   const open=button.dataset.boardDetail===activeBoardDetail;
+   button.setAttribute('aria-expanded',String(open));
+   $(button.getAttribute('aria-controls')).hidden=!open;
+ }
+}
+function boardStats(){
+ const clients=boardRows();
+ const now=Date.now();
+ const who=c=>[
+   allowed('客户档案')?`<button type="button" onclick="edit('${c.key}')">${esc(c.name||'未填写')}</button>`:esc(c.name||'未填写'),
+   esc(c.id||'未填写'),esc(c.owner||'未分配'),
+ ];
+ const due=clients.flatMap(c=>dueRows(c,now).map(({kind,row})=>[
+   ...who(c),esc(kind.startsWith('IPO')?'IPO':'FPO'),esc(row['产品名称或代码']||'—'),esc(row['认缴截止'].replace('T',' ')),
+ ]));
+ const issues=clients.map(c=>({c,reasons:customerIssues(c)})).filter(({reasons})=>reasons.length);
+ const risks=clients.map(c=>({c,reasons:[!c.stages?.[0]?'实名认证待核查':'',!bound(c)?'未登记提款银行卡':''].filter(Boolean)})).filter(({reasons})=>reasons.length);
+ const fields=['客户','客户 ID','负责人'];
+ const metrics=[
+   {key:'clients',title:'客户总数',columns:fields,rows:clients.map(who)},
+   {key:'due',title:'认缴到期',columns:[...fields,'类型','产品','认缴截止（UTC+0）'],rows:due},
+   {key:'issues',title:'信息异常',columns:[...fields,'异常原因'],rows:issues.map(({c,reasons})=>[...who(c),esc(reasons.join('；'))])},
+   {key:'risk',title:'待核查风险',columns:[...fields,'待核查事项'],rows:risks.map(({c,reasons})=>[...who(c),esc(reasons.join('；'))])},
+ ];
+ const cards=metrics.map(({key,title,rows})=>`<button type="button" class="card issue-card" data-board-detail="${key}" aria-controls="board-detail-${key}" aria-expanded="${activeBoardDetail===key}" onclick="toggleBoardDetail('${key}')">${title}<span class="num">${rows.length}</span><small>查看明细</small></button>`).join('');
+ const details=metrics.map(({key,title,columns,rows})=>`<section class="board-metric-detail" id="board-detail-${key}" ${activeBoardDetail===key?'':'hidden'}><h3>${title}明细</h3>${rows.length?table(columns,rows):'<p>当前筛选下暂无记录。</p>'}</section>`).join('');
+ return `<div class="cards board-stats">${cards}</div>${details}`;
+}
+function boardColumns(opened=new Set()){
+ const clients=boardRows();
+ const stages=[
+   ['开户与认证','已实名','待实名'],
+   ['入金','已入金','待入金'],
+   ['提现','已提现','待提现'],
+   ['流程完成','已完成',''],
+ ];
+ return `<div class="board">${stages.map(([label,doneLabel,waitingLabel],i)=>{
+    const complete=c=>i===3?stage(c)===3:Boolean(c.stages?.[i]);
+    const done=clients.filter(complete);
+    const waiting=i===3?[]:clients.filter(c=>!complete(c)&&stage(c)===i);
+    const group=[...waiting,...done];
+    return `<section><details class="stage-fold" data-stage="${i}" ${opened.has(String(i))?'open':''}><summary>${label} <span class="stage-count" aria-label="${doneLabel} ${done.length} 人">${done.length}</span></summary>
+      ${waitingLabel?`<p class="stage-summary">${doneLabel} ${done.length} · ${waitingLabel} ${waiting.length}</p>`:''}
+      ${group.length?group.map(c=>`<div class="board-client">${allowed('客户档案')?`<button onclick="edit('${c.key}')">${esc(c.name)}</button>`:`<b>${esc(c.name)}</b>`}<small>${esc(c.id)} · ${esc(c.owner||'未分配')}</small><small class="stage-state">${complete(c)?doneLabel:waitingLabel}</small>${i===1?`<small>总入金 <strong>${amounts([c],'入金')}</strong></small>`:''}</div>`).join(''):'<p class="stage-empty">暂无客户</p>'}</details></section>`;
+ }).join('')}</div>`;
+}
+function amounts(cs,type,onlyToday=false){
+ const sums=new Map();
+ for(const client of cs)for(const row of client.records||[]){
+   if(row.type!==type||(onlyToday&&row.date!==today()))continue;
+   const scale=row.currency==='XOF'?1:100;
+   sums.set(row.currency,(sums.get(row.currency)||0)+Math.round(Number(row.amount)*scale));
+ }
+ return curr.filter(currency=>sums.has(currency)).map(currency=>money(sums.get(currency)/(currency==='XOF'?1:100),currency)).join(' / ')||'—';
+}
+function fundCard(label,cs,type,totalLabel){
+ return `<div class="card fund-card"><h3>${label}</h3><dl><div><dt>当日${label}</dt><dd>${amounts(cs,type,true)}</dd></div><div><dt>${totalLabel}</dt><dd>${amounts(cs,type)}</dd></div></dl></div>`;
+}
+function fundsByOwner(clients,type,label,onlyToday){
+ const groups=new Map();
+ const date=today();
+ for(const client of clients){
+   const records=(client.records||[]).filter(row=>row.type===type&&(!onlyToday||row.date===date));
+   if(!records.length)continue;
+   const owner=client.owner||'未分配';
+   if(!groups.has(owner))groups.set(owner,[]);
+   groups.get(owner).push({ ...client, records });
+ }
+ const owners=[...groups.keys()].sort((a,b)=>a==='未分配'?1:b==='未分配'?-1:a.localeCompare(b,'zh'));
+ const showOwner=type==='入金';
+ const sections=owners.map(owner=>{
+   const customers=groups.get(owner);
+   const rows=customers.map(c=>[...(type==='出金'?[esc(date)]:[]),esc(c.name),esc(c.id),...(showOwner?[esc(owner)]:[]),c.records.length,amounts([c],type)]);
+   return `<section><h4 class="fund-detail-title">${esc(owner)} · ${customers.length} 位客户 · 合计 ${amounts(customers,type)}</h4>`+
+     table([...(type==='出金'?['日期（UTC+0）']:[]),'客户','客户 ID',...(showOwner?['业务员']:[]),'笔数',onlyToday?'当日'+label:'总'+label],rows)+'</section>';
+ });
+ return '<h3 class="fund-detail-title">按业务员汇总</h3>'+
+   (sections.join('')||'<p class="fund-empty">'+(onlyToday?'今日暂无流水':'暂无流水')+'</p>');
+}
+function fundDetails(cs,type,label,opened,onlyToday=false){
+ const isDeposit=type==='入金';
+ const flow=isDeposit?(onlyToday?'当日入金':'总入金'):type;
+ const heading=isDeposit?flow+(onlyToday?'（UTC+0）':''):label+'明细';
+ const date=today();
+ const rows=cs.flatMap(client=>(client.records||[])
+   .filter(row=>row.type===type&&(!onlyToday||row.date===date)).map(row=>({client,row})))
+   .sort((a,b)=>String(b.row.date||'').localeCompare(String(a.row.date||'')));
+ const detail=rows.length ? table(['日期（UTC+0）','客户','业务员','类型','金额'],
+   rows.map(({client,row})=>[esc(row.date),esc(client.name),esc(client.owner||'未分配'),esc(row.kind||label),money(row.amount,row.currency)]))
+   : '<p class="fund-empty">暂无流水</p>';
+ return `<details class="fund-detail" data-flow="${flow}" ${opened.has(flow)?'open':''}><summary>${heading} <span>${rows.length} 笔</span></summary>${fundsByOwner(cs,type,label,onlyToday||!isDeposit)}${isDeposit&&rows.length?'<h3 class="fund-detail-title">逐笔流水</h3>':''}${rows.length||!isDeposit?detail:''}</details>`;
+}
+function boardResults(opened=new Set()){
+ const cs=boardRows();
+ return `<div class="cards fund-stats">${fundCard('入金',cs,'入金','总入金')}${fundCard('提款',cs,'出金','总提款')}</div><div class="cards supplementary-stats">${card('实名客户',cs.filter(c=>c.stages?.[0]).length)}${card('客户绑卡',cs.filter(bound).length)}</div>`+fundDetails(cs,'入金','入金',opened,true)+fundDetails(cs,'入金','入金',opened)+fundDetails(cs,'出金','出金',opened);
+}
+function boardExport(detail){
+ const cs=boardRows();
+ const rows=detail?[['客户','客户 ID','业务员','流水分类','币种','金额','日期'],...cs.flatMap(c=>(c.records||[]).map(r=>[c.name,c.id,c.owner||'未分配',r.kind||r.type,r.currency,r.amount,r.date]))]:[['客户','客户 ID','负责人','入金','提现'],...cs.map(c=>[c.name,c.id,c.owner,amounts([c],'入金'),amounts([c],'出金')])];
+ downloadCSV(rows,detail?'资金流水.csv':'交易汇总.csv');
+}
+function clientList(cs){return table(['客户','客户ID','手机号','负责人 / 邀请码','交易进度','累计签到','注册日期','会员等级','信用分','累计入金','待办事项'],cs.map(c=>{let n=stage(c);return [`<a onclick="edit('${c.key}')">${esc(c.name)}</a>`,esc(c.id),esc(c.phone),`${esc(c.owner)}<br><strong>${ownerCode(c.owner)}</strong>`,`<progress max="3" value="${n}"></progress><br><small>${n}/3 阶段 · ${['待KYC','待入金','待提现','已完成'][n]}</small>`,(c.signs||[]).length+' 次',esc(c.date),esc(c.level),esc(c.credit)+' / 100',amounts([c],'入金'),esc(c.note||'—')]}))+`<p><b>总计：${cs.length} 条客户数据　累计入金：${amounts(cs,'入金')}</b></p>`}function listOnly(){$('list').innerHTML=clientList(visible().filter(c=>[c.name,c.id,c.phone,c.owner,c.note].join(' ').toLowerCase().includes(query.toLowerCase())))}function field(label,key,type='text',opts){return `<label>${label}${opts?`<select onchange="draft['${key}']=this.value">${opts.map(x=>`<option ${draft[key]===x?'selected':''}>${x}</option>`).join('')}</select>`:`<input type="${type}" value="${esc(draft[key])}" oninput="draft['${key}']=this.value">`}</label>`}function textArea(label,key){return `<label class="wide">${label}<textarea rows="3" oninput="draft['${key}']=this.value">${esc(draft[key])}</textarea></label>`}
+function ownerField(){
+ const label='负责人（必填）';
+ if(role!=='总管理')return `<label>${label}<input value="${esc(role)}" readonly></label>`;
+ const options=owners.map(owner=>`<option ${owner===draft.owner?'selected':''}>${esc(owner)}</option>`).join('');
+ return `<label>${label}<select required onchange="draft.owner=this.value"><option value="" disabled ${owners.includes(draft.owner)?'':'selected'}>请选择负责人</option>${options}</select></label>`;
+}
+function section(t,b,open=false){return `<details ${open?'open':''}><summary>${t}</summary>${b}</details>`}function clearDraft(){draft=null;$('dlg').replaceChildren()}$('dlg').addEventListener('close',clearDraft);function edit(key){let c=visible().find(x=>x.key===key);draft=c?JSON.parse(JSON.stringify(c)):{key:crypto.randomUUID(),name:'',owner:db.staffName||(role==='总管理'?'':role),date:today(),level:'普通会员',credit:100,stages:[false,false,false],cards:[],records:[],points:0,fee:30,invites:0,usd:0,signs:[],extra:{}};drawEdit();$('dlg').showModal()}function drawEdit(){const dialog=$('dlg');const scroll=dialog.scrollTop;const opened=new Map([...dialog.querySelectorAll('details')].map(section=>[section.dataset.section||section.querySelector('summary').textContent,section.open]));let d=draft; dialog.innerHTML=`<div class="bar" style="justify-content:space-between"><h2>${d.version?'编辑客户':'新增客户'}</h2><button onclick="$('dlg').close()">关闭</button></div>`+section('已完成阶段',`<div class="bar" style="padding:15px">${['KYC','入金','提现'].map((x,i)=>`<label style="display:flex"><input type="checkbox" style="width:auto" ${d.stages[i]?'checked':''} onchange="draft.stages[${i}]=this.checked">${x}</label>`).join('')}</div>`,true)+section('基本资料',`<div class="fields">${field('业务名字','business')}${field('客户名称或别名','name')}${field('客户ID','id')}${field('手机号','phone')}${field('客户邮箱','email','email')}${field('注册日期','date','date')}${field('会员等级','level','text',['普通会员','尊享会员'])}${field('信用分（满分100）','credit','number')}${textArea('待办事项','note')}${ownerField()}</div>`,true)+section('资金流水',['首充','续充','提款','未分类入金'].map(ledger).join(''))+['基金参与记录','IPO 申购记录','FPO 申购记录','AI交易参与记录','贷款台账'].map(t=>section(t,extra(t))).join('')+section('客户签到统计',`<p style="padding:12px">累计签到 ${(d.signs||[]).length} 次</p>`)+section('积分权益',`<div class="fields">${[['已邀请好友人数',d.invited||0],['已激活好友人数',d.invites||0],['累计签到积分',d.signPoints||0],['当前 AI 手续费（%）',d.fee],['累计已兑换 USD',d.usd]].map(([label,value])=>`<label>${label}<input value="${value}" readonly></label>`).join('')}</div>`)+section('提款银行卡',`${d.cards.map((r,i)=>`<fieldset><legend>银行卡 ${i+1}</legend><div class="fields">${nested('银行名称','cards',i,'bank')}${nested('持卡人姓名','cards',i,'holder')}${nested(r.id?'更新完整卡号（选填）':'完整卡号','cards',i,'number',null,'password')}</div><button onclick="draft.cards.splice(${i},1);drawEdit()">移除此银行卡</button></fieldset>`).join('')}<button onclick="draft.cards.push({});drawEdit()">＋ 添加银行卡</button>`)+`<button class="primary" onclick="commit()">保存记录</button>${d.version?` <button class="trash-button" onclick="trashClient()">移入回收站</button>`:''}`;for(const section of dialog.querySelectorAll('details')){const label=section.dataset.section||section.querySelector('summary').textContent;if(opened.has(label))section.open=opened.get(label)}dialog.scrollTop=scroll}function ledger(kind){
+ const label={首充:'首充资金',续充:'续充记录',提款:'提款记录',未分类入金:'历史入金（未分类）'}[kind];
+ const rows=draft.records.map((row,i)=>({row,i})).filter(({row})=>(row.kind||(row.type==='出金'?'提款':'未分类入金'))===kind);
+ if(kind==='未分类入金'&&!rows.length)return '';
+ return `<div class="ledger"><h3>${label}</h3>${rows.map(({i})=>`<fieldset><legend>${label}</legend><div class="fields">${nested('金额','records',i,'amount',null,'number')}${nested('货币','records',i,'currency',curr)}${nested('日期（UTC+0）','records',i,'date',null,'date')}${kind==='未分类入金'?nested('入金分类','records',i,'kind',['未分类入金','首充','续充']):''}</div><button onclick="draft.records.splice(${i},1);drawEdit()">移除此笔</button></fieldset>`).join('')}${kind==='未分类入金'?'':`<button onclick="addLedger('${kind}')">＋ 添加${kind}</button>`}</div>`;
+}
+function addLedger(kind){draft.records.push({kind,type:kind==='提款'?'出金':'入金',currency:'XOF',date:today()});drawEdit()}
+function nested(l,a,i,k,opts,type='text'){let r=draft[a][i];return `<label>${l}${opts?`<select onchange="draft.${a}[${i}].${k}=this.value">${opts.map(x=>`<option ${r[k]===x?'selected':''}>${x}</option>`).join('')}</select>`:`<input type="${type}" ${k==='number'?'inputmode="numeric" autocomplete="off"':''} value="${esc(r[k])}" oninput="draft.${a}[${i}].${k}=this.value">`}</label>`}let fundSchedule;
+function fundSummary(row){
+ const result=fundSchedule?.(row['参与日期']||today(),row['基金期限（天）']||'',today());
+ if(!result)return 'BRVM 交易日历暂不可用。';
+ const calendarStatus=result.missingYear?`<small>${result.missingYear} 年 BRVM 交易日历未录入，结束日期待确认。</small>`:'';
+ return `<div class="fields"><label>基金结束日期（UTC+0）<input type="date" readonly value="${esc(result.end)}"></label>${calendarStatus}</div>`;
+}
+function extra(t){let a=draft.extra[t]||[];return a.map((r,i)=>`<fieldset><div class="fields">${(t==='贷款台账'?['贷款金额','货币','贷款日期','还款日期']:t.includes('申购')?['产品名称或代码','货币','获配股数','每股价格','参与日期','认缴截止','上市或基金成立时间','参与及完成状态','认缴差额']:['产品名称或代码','货币','参与金额','参与日期','参与及完成状态',...(t==='基金参与记录'?['基金期限（天）']:[])]).map(k=>['贷款日期','参与日期','还款日期'].includes(k)?`<label>${k}（UTC+0）${extraInput(t,i,k,{...r,[k]:r[k]||(k==='贷款日期'?r['参与日期']:'')||(!r.recordKey&&k!=='还款日期'?today():'')})}</label>`:`<label>${k}${k==='货币'?`<select onchange="updateExtra('${t}',${i},'${k}',this)">${curr.map(c=>`<option ${r[k]===c?'selected':''}>${c}</option>`).join('')}</select>`:extraInput(t,i,k,r)}</label>`).join('')}</div>${t==='基金参与记录'?`<div class="fund-schedule">${fundSummary(r)}</div>`:''}${t.includes('申购')?`<p style="padding-inline:15px">认缴资金 <output>${subscriptionTotal(r)}</output></p>`:''}<button onclick="draft.extra['${t}'].splice(${i},1);drawEdit()">移除此笔</button></fieldset>`).join('')+`<button onclick="(draft.extra['${t}']||=[]).push({'货币':'XOF'});drawEdit()">＋ 添加记录</button>`}function shareField(row,key){
+ if(row[key]!=null)return row[key];
+ if(row['配额单位']==='手')return '';
+ return row[key==='获配股数'?'获配数量':'每股或每手价格']||'';
+}
+function subscriptionTotal(row){
+ const q=Number(shareField(row,'获配股数')),p=Number(shareField(row,'每股价格')),c=row['货币']||'XOF';
+ if(!q||!p||q<0||p<0)return '—';
+ const digits=c==='XOF'?0:2;
+ return (q*p).toLocaleString('en-US',{maximumFractionDigits:digits})+' '+c;
+}
+function updateExtra(t,i,key,input){
+ const row=draft.extra[t][i];row[key]=input.value;
+ const fieldset=input.closest('fieldset');
+ const summary=fieldset.querySelector('.fund-schedule');
+ if(summary)summary.innerHTML=fundSummary(row);
+ const total=fieldset.querySelector('output');
+ if(total)total.textContent=subscriptionTotal(row);
+}
+function extraInput(t,i,k,r){const on=`updateExtra('${t}',${i},'${k}',this)`; const dt=['认缴截止','上市或基金成立时间'].includes(k)?'datetime-local':['参与日期','贷款日期','还款日期'].includes(k)?'date':['贷款金额','获配股数','每股价格'].includes(k)?'number':'text';const opts=k==='参与及完成状态'?['待确认','已确认','进行中','已完成','已取消']:null;return opts?`<select onchange="${on}">${opts.map(o=>`<option ${r[k]===o?'selected':''}>${o}</option>`).join('')}</select>`:`<input type="${dt}" value="${esc(['获配股数','每股价格'].includes(k)?shareField(r,k):r[k]??({'贷款金额':r['参与金额'],'贷款日期':r['参与日期']}[k]))}" oninput="${on}">`}
+let saving=false;
+let refreshSequence=0;
+let lastSnapshot='';
+const connection=document.createElement('p');
+connection.setAttribute('role','status');
+connection.hidden=true;
+$('status').after(connection);
+document.addEventListener('input',event=>{
+  const form=event.target.closest('#view form');
+  if(form)form.dataset.dirty='1';
+});
+function canAutoRefresh(){
+ return !document.querySelector('#view form[data-dirty]')&&!document.hidden&&!saving&&!$('dlg').open&&!document.activeElement?.matches('#view input, #view select, #view textarea');
+}
+async function refresh(background=false){
+ const sequence=++refreshSequence;
+ try{
+   const r=await fetch('/api/workbench',{cache:'no-store'});const payload=await r.json();
+   if(!r.ok)throw Object.assign(new Error(payload.error||'读取失败'),{status:r.status});
+   if(sequence!==refreshSequence||(background&&!canAutoRefresh()))return;
+   connection.hidden=true;const snapshot=today()+JSON.stringify(payload);
+   if(background&&snapshot===lastSnapshot)return;
+   const permissionsUnchanged=role===payload.role&&JSON.stringify(db.access)===JSON.stringify(payload.access);
+   const updateInPlace=background&&permissionsUnchanged&&page===pages[1]&&$('board-results');
+   lastSnapshot=snapshot;
+   db=payload;role=payload.role;owners=role==='总管理'?payload.staff.map(row=>row.name):[role];if(!allowed(page))page=pages.find(allowed)||'工作台';
+   if(updateInPlace&&!$('view').querySelector('form')){updateBoard();return}
+   $('status').hidden=true;if(page==='工作台'){$('view').textContent='暂无可访问模块';return}render();
+ }catch(e){if(sequence!==refreshSequence)return;if(background&&![401,403].includes(e.status)){connection.hidden=false;connection.textContent='连接中断，当前显示上次数据，将自动重试。';return;}lastSnapshot='';db={clients:[],logs:[],staff:[],access:[]};role='';$('view').replaceChildren();$('nav').replaceChildren();$('status').hidden=false;$('status').textContent=e.message+' ';const a=document.createElement('a');a.href='/signin-with-chatgpt?return_to=%2F';a.target='_top';a.textContent='登录工作台';$('status').append(a)}
+}
+async function mutate(body,close=false){
+ if(saving)return;
+ saving=true;
+ try{
+   const r=await fetch('/api/workbench',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const payload=await r.json();
+   if(!r.ok)throw new Error(payload.error||'保存失败');
+   if(close){$('dlg').close();$('dlg').replaceChildren();draft=null}
+   await refresh();
+ }catch(e){alert(e.message)}finally{saving=false}
+}
+function trashClient(){
+ if(!draft?.version||!confirm('将此客户移入回收站？'))return;
+ mutate({action:'trash',key:draft.key,version:draft.version},true);
+}
+function restoreClient(key){
+ const row=db.trash.find(record=>record.key===key);
+ if(row)mutate({action:'restore',key,version:row.version});
+}
+function commit(){if(!draft.name.trim()||!draft.id?.trim())return alert('请填写客户名称及 ID');if(!owners.includes(draft.owner))return alert('请选择客户负责人');mutate({action:'profile',key:draft.version?draft.key:'',version:draft.version,draft},true)}
+function points(key){
+ const c=visible().find(row=>row.key===key);if(!c)return;
+ const operation=({1:'invite',2:'activate',3:'sign',4:'discount',5:'redeem'})[prompt('1 登记已邀请好友总数；2 激活好友；3 签到登记；4 抵扣手续费；5 兑换 USD')];
+ if(!operation)return;
+ const labels={invite:'累计已邀请人数（最多 3 人）',sign:'本次签到奖励积分（按实际规则登记）',discount:'抵扣百分点',redeem:'兑换份数，每份 100 积分兑换 10 USD'};
+ const amount=operation==='activate'?0:prompt(labels[operation]);
+ if(amount===null||amount==='')return;
+ mutate({action:'points',key,version:c.version,operation,amount});
+}
+function exportCSV(){let rows=[['客户','ID','负责人','XOF入金','EUR入金','USD入金'],...visible().map(c=>[c.name,c.id,c.owner,...curr.map(k=>(c.records||[]).filter(r=>r.type==='入金'&&r.currency===k).reduce((s,r)=>s+Number(r.amount),0))])];downloadCSV(rows,'客户档案.csv')}function downloadCSV(rows,filename){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+String(typeof v==='string'&&/^[=+@\-\t\r\n]/.test(v)?"'"+v:v).replace(/"/g,'""')+'"').join(',')).join('\n')],{type:'text/csv'}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}function autoRefresh(){if(canAutoRefresh())void refresh(true)}
+window.addEventListener('focus',autoRefresh);
+document.addEventListener('visibilitychange',autoRefresh);
+setInterval(autoRefresh,15000);
+import('/brvm-calendar.mjs').then(module=>{fundSchedule=module.fundSchedule}).catch(()=>{fundSchedule=()=>null}).finally(refresh);</script></html>

@@ -1,0 +1,26 @@
+{
+  "app/api/workbench/route.ts": {
+    "src": "integration/site/app/api/workbench/route.ts.txt",
+    "before": "de58a920b339f26826b94874928bf4ddbebfa7a726112e54b17163392e3171b6"
+  },
+  "app/api/workbench/backup/route.ts": {
+    "src": "integration/site/app/api/workbench/backup/route.ts.txt",
+    "before": "0ddeb364553b3da741602f59198b9dcef3138ed1abeda758a9b8657031d37ba5"
+  },
+  "app/mcp/route.ts": {
+    "src": "integration/site/app/mcp/route.ts.txt",
+    "before": "98eed20047c33417fd6785538106e62ca88057704579df79f9da24638b4b6b27"
+  },
+  "public/workbench.html": {
+    "src": "integration/site/public/workbench.html.txt",
+    "before": "610367d7f3b7e902b4d0a5c76f34b9d072533d0fea5c1d45213584ffd2abdd13"
+  },
+  "app/forward.ts": {
+    "src": "integration/site/forward.ts.txt",
+    "before": null
+  },
+  "lib/bridge.ts": {
+    "src": "lib/bridge.ts",
+    "before": null
+  }
+}
