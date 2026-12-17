@@ -165,7 +165,7 @@ function cardRecords(input: unknown, previous: Data[], clientKey: string) {
   return Promise.all(objects(input, 30).map(async draft => {
     const bank = value(draft.bank);
     const holder = value(draft.holder);
-    const number = value(draft.number, 32).replace(/[ -]/g, '');
+    const number = value(draft.number);
     const existing = previous.find(card => card.id === draft.id);
     const id = existing?.id ?? crypto.randomUUID();
     const last = value(draft.last, 4) || existing?.last;
@@ -178,7 +178,6 @@ function cardRecords(input: unknown, previous: Data[], clientKey: string) {
       }
       return { ...existing, id, bank, holder, last };
     }
-    if (!/^\d{12,19}$/.test(number)) throw new RequestError('请输入 12 至 19 位数字的完整卡号');
     return { id, bank, holder, last: number.slice(-4), ...(await encryptCard(number, clientKey + ':' + id)) };
   }));
 }
