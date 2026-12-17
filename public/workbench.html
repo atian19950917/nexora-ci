@@ -45,11 +45,13 @@ function maturityReminder(){
  ]);
  return `<details open class="fund-detail"><summary>今日到期提醒 · ${customers} 位客户 · ${due.length} 笔</summary>${table(['客户','客户 ID','负责人','类型','产品','结束或认缴截止（UTC+0）'],rows)}</details>`;
 }
-function boardView(){return `<div class="board-heading"><div><p class="location">CÔTE D’IVOIRE / ABIDJAN</p><h1>交易看板</h1><p>从开户到提现，查看客户当前进度和待处理事项。</p></div><div class="bar actions"><button onclick="boardExport(true)">导出资金流水</button><button onclick="boardExport(false)">导出汇总</button>${allowed('客户档案')?'<button class="primary" onclick="edit()">＋ 新增客户</button>':''}</div></div><div id="board-stats">${boardStats()}</div>${maturityReminder()}<div class="panel workflow-panel"><div class="bar filters"><input aria-label="搜索客户" placeholder="搜索客户、手机号、产品或备注" value="${esc(boardQuery)}" oninput="boardQuery=this.value;updateBoard()"><label>注册日期起<input type="date" value="${esc(dateStart)}" onchange="dateStart=this.value;updateBoard()"></label><label>注册日期止<input type="date" value="${esc(dateEnd)}" onchange="dateEnd=this.value;updateBoard()"></label><label>排序<select onchange="boardSort=this.value;updateBoard()"><option value="updated">最近更新</option><option value="date" ${boardSort==='date'?'selected':''}>注册日期</option><option value="name" ${boardSort==='name'?'selected':''}>客户名称</option></select></label></div><div id="board-columns">${boardColumns()}</div></div><div id="board-results">${boardResults()}</div>`}
+function boardView(){const {summary,clientDetail}=boardStats();return `<div class="board-heading"><div><p class="location">CÔTE D’IVOIRE / ABIDJAN</p><h1>交易看板</h1><p>从开户到提现，查看客户当前进度和待处理事项。</p></div><div class="bar actions"><button onclick="boardExport(true)">导出资金流水</button><button onclick="boardExport(false)">导出汇总</button>${allowed('客户档案')?'<button class="primary" onclick="edit()">＋ 新增客户</button>':''}</div></div><div id="board-stats">${summary}</div>${maturityReminder()}<div class="panel workflow-panel"><div class="bar filters"><input aria-label="搜索客户" placeholder="搜索客户、手机号、产品或备注" value="${esc(boardQuery)}" oninput="boardQuery=this.value;updateBoard()"><label>注册日期起<input type="date" value="${esc(dateStart)}" onchange="dateStart=this.value;updateBoard()"></label><label>注册日期止<input type="date" value="${esc(dateEnd)}" onchange="dateEnd=this.value;updateBoard()"></label><label>排序<select onchange="boardSort=this.value;updateBoard()"><option value="updated">最近更新</option><option value="date" ${boardSort==='date'?'selected':''}>注册日期</option><option value="name" ${boardSort==='name'?'selected':''}>客户名称</option></select></label></div><div id="board-columns">${boardColumns()}</div></div><div id="board-results">${boardResults()}</div><div id="board-client-detail">${clientDetail}</div>`}
 function updateBoard(){
  const results=$('board-results');
  const opened=new Set([...results.querySelectorAll('.fund-detail[open]')].map(section=>section.dataset.flow));
- $('board-stats').innerHTML=boardStats();
+ const {summary,clientDetail}=boardStats();
+ $('board-stats').innerHTML=summary;
+ $('board-client-detail').innerHTML=clientDetail;
  const columns=$('board-columns');
  const stages=new Set([...columns.querySelectorAll('.stage-fold[open]')].map(item=>item.dataset.stage));
  columns.innerHTML=boardColumns(stages);
@@ -71,6 +73,7 @@ function toggleBoardDetail(key){
    button.setAttribute('aria-expanded',String(open));
    $(button.getAttribute('aria-controls')).hidden=!open;
  }
+ if(activeBoardDetail==='clients')$('board-detail-clients').scrollIntoView({block:'start'});
 }
 function boardStats(){
  const clients=boardRows();
@@ -92,8 +95,9 @@ function boardStats(){
    {key:'risk',title:'待核查风险',columns:[...fields,'待核查事项'],rows:risks.map(({c,reasons})=>[...who(c),esc(reasons.join('；'))])},
  ];
  const cards=metrics.map(({key,title,rows})=>`<button type="button" class="card issue-card" data-board-detail="${key}" aria-controls="board-detail-${key}" aria-expanded="${activeBoardDetail===key}" onclick="toggleBoardDetail('${key}')">${title}<span class="num">${rows.length}</span><small>查看明细</small></button>`).join('');
- const details=metrics.map(({key,title,columns,rows})=>`<section class="board-metric-detail" id="board-detail-${key}" ${activeBoardDetail===key?'':'hidden'}><h3>${title}明细</h3>${rows.length?table(columns,rows):'<p>当前筛选下暂无记录。</p>'}</section>`).join('');
- return `<div class="cards board-stats">${cards}</div>${details}`;
+ const detail=({key,title,columns,rows})=>`<section class="board-metric-detail" id="board-detail-${key}" ${activeBoardDetail===key?'':'hidden'}><h3>${title}明细</h3>${rows.length?table(columns,rows):'<p>当前筛选下暂无记录。</p>'}</section>`;
+ const [clientMetric,...otherMetrics]=metrics;
+ return {summary:`<div class="cards board-stats">${cards}</div>${otherMetrics.map(detail).join('')}`,clientDetail:detail(clientMetric)};
 }
 function boardColumns(opened=new Set()){
  const clients=boardRows();
@@ -125,27 +129,11 @@ function amounts(cs,type,onlyToday=false){
 function fundCard(label,cs,type,totalLabel){
  return `<div class="card fund-card"><h3>${label}</h3><dl><div><dt>当日${label}</dt><dd>${amounts(cs,type,true)}</dd></div><div><dt>${totalLabel}</dt><dd>${amounts(cs,type)}</dd></div></dl></div>`;
 }
-function depositCustomerSummary(clients){
- const dailyCustomers=clients.filter(c=>(c.records||[]).some(row=>row.type==='入金'&&row.date===today()));
- const dailyRows=dailyCustomers.map(c=>{
-   const records=(c.records||[]).filter(row=>row.type==='入金'&&row.date===today());
-   return [esc(c.name),esc(c.id),esc(c.owner||'未分配'),records.length,amounts([c],'入金',true)];
- });
- const totalCustomers=clients.filter(c=>(c.records||[]).some(row=>row.type==='入金'));
- const totalRows=totalCustomers.map(c=>{
-   const records=(c.records||[]).filter(row=>row.type==='入金');
-   return [esc(c.name),esc(c.id),esc(c.owner||'未分配'),records.length,amounts([c],'入金')];
- });
- return '<h3 class="fund-detail-title">当日入金 · 按客户汇总（UTC+0）</h3>'+
-   (dailyRows.length?table(['客户','客户 ID','业务员','当日笔数','当日入金'],dailyRows):'<p class="fund-empty">今日暂无客户入金</p>')+
-   '<h3 class="fund-detail-title">总入金 · 按客户累计汇总</h3>'+
-   (totalRows.length?table(['客户','客户 ID','业务员','累计笔数','总入金'],totalRows):'<p class="fund-empty">暂无入金记录</p>');
-}
-function dailyFundsByOwner(clients,type,label){
+function fundsByOwner(clients,type,label,onlyToday){
  const groups=new Map();
  const date=today();
  for(const client of clients){
-   const records=(client.records||[]).filter(row=>row.type===type&&row.date===date);
+   const records=(client.records||[]).filter(row=>row.type===type&&(!onlyToday||row.date===date));
    if(!records.length)continue;
    const owner=client.owner||'未分配';
    if(!groups.has(owner))groups.set(owner,[]);
@@ -157,23 +145,27 @@ function dailyFundsByOwner(clients,type,label){
    const customers=groups.get(owner);
    const rows=customers.map(c=>[...(type==='出金'?[esc(date)]:[]),esc(c.name),esc(c.id),...(showOwner?[esc(owner)]:[]),c.records.length,amounts([c],type)]);
    return `<section><h4 class="fund-detail-title">${esc(owner)} · ${customers.length} 位客户 · 合计 ${amounts(customers,type)}</h4>`+
-     table([...(type==='出金'?['日期（UTC+0）']:[]),'客户','客户 ID',...(showOwner?['业务员']:[]),'笔数','当日'+label],rows)+'</section>';
+     table([...(type==='出金'?['日期（UTC+0）']:[]),'客户','客户 ID',...(showOwner?['业务员']:[]),'笔数',onlyToday?'当日'+label:'总'+label],rows)+'</section>';
  });
- return '<h3 class="fund-detail-title">当日'+label+'按业务员（UTC+0）</h3>'+
-   (sections.join('')||'<p class="fund-empty">今日暂无流水</p>');
+ return '<h3 class="fund-detail-title">按业务员汇总</h3>'+
+   (sections.join('')||'<p class="fund-empty">'+(onlyToday?'今日暂无流水':'暂无流水')+'</p>');
 }
-function fundDetails(cs,type,label,opened){
+function fundDetails(cs,type,label,opened,onlyToday=false){
+ const isDeposit=type==='入金';
+ const flow=isDeposit?(onlyToday?'当日入金':'总入金'):type;
+ const heading=isDeposit?flow+(onlyToday?'（UTC+0）':''):label+'明细';
+ const date=today();
  const rows=cs.flatMap(client=>(client.records||[])
-   .filter(row=>row.type===type).map(row=>({client,row})))
+   .filter(row=>row.type===type&&(!onlyToday||row.date===date)).map(row=>({client,row})))
    .sort((a,b)=>String(b.row.date||'').localeCompare(String(a.row.date||'')));
  const detail=rows.length ? table(['日期（UTC+0）','客户','业务员','类型','金额'],
    rows.map(({client,row})=>[esc(row.date),esc(client.name),esc(client.owner||'未分配'),esc(row.kind||label),money(row.amount,row.currency)]))
    : '<p class="fund-empty">暂无流水</p>';
- return `<details class="fund-detail" data-flow="${type}" ${opened.has(type)?'open':''}><summary>${label}明细 <span>${rows.length} 笔</span></summary>${dailyFundsByOwner(cs,type,label)}${type==='入金'&&rows.length?depositCustomerSummary(cs)+'<h3 class="fund-detail-title">逐笔流水</h3>':''}${detail}</details>`;
+ return `<details class="fund-detail" data-flow="${flow}" ${opened.has(flow)?'open':''}><summary>${heading} <span>${rows.length} 笔</span></summary>${fundsByOwner(cs,type,label,onlyToday||!isDeposit)}${isDeposit&&rows.length?'<h3 class="fund-detail-title">逐笔流水</h3>':''}${rows.length||!isDeposit?detail:''}</details>`;
 }
 function boardResults(opened=new Set()){
  const cs=boardRows();
- return `<div class="cards fund-stats">${fundCard('入金',cs,'入金','总入金')}${fundCard('提款',cs,'出金','总提款')}</div><div class="cards supplementary-stats">${card('实名客户',cs.filter(c=>c.stages?.[0]).length)}${card('客户绑卡',cs.filter(bound).length)}</div>`+fundDetails(cs,'入金','入金',opened)+fundDetails(cs,'出金','出金',opened);
+ return `<div class="cards fund-stats">${fundCard('入金',cs,'入金','总入金')}${fundCard('提款',cs,'出金','总提款')}</div><div class="cards supplementary-stats">${card('实名客户',cs.filter(c=>c.stages?.[0]).length)}${card('客户绑卡',cs.filter(bound).length)}</div>`+fundDetails(cs,'入金','入金',opened,true)+fundDetails(cs,'入金','入金',opened)+fundDetails(cs,'出金','出金',opened);
 }
 function boardExport(detail){
  const cs=boardRows();
