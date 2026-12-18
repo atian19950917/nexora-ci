@@ -152,6 +152,24 @@ function fundCard(label,cs,type,opened){
  const summary=`<div class="metric-row">当日${label}<b>${amounts(cs,type,true)}</b></div><div class="metric-row">总${label}<b>${amounts(cs,type)}</b></div>`;
  return metricCard(label,summary,fundDetails(cs,type,label,true)+fundDetails(cs,type,label,false),opened,true);
 }
+function withdrawalCard(clients,opened){
+ const date=today();
+ let totalCount=0;
+ let todayCount=0;
+ const todayClients=[];
+ for(const client of clients){
+   const withdrawals=(client.records||[]).filter(row=>row.type==='出金');
+   totalCount+=withdrawals.length;
+   const records=withdrawals.filter(row=>row.date===date);
+   if(!records.length)continue;
+   todayCount+=records.length;
+   todayClients.push({...client,records});
+ }
+ const summary=`<div class="metric-row">今日提款（UTC+0）<b>${todayCount} 笔 · ${amounts(todayClients,'出金')}</b></div><div class="metric-row">累计提款<b>${totalCount} 笔 · ${amounts(clients,'出金')}</b></div>`;
+ const rows=todayClients.map(client=>[esc(client.name),esc(client.owner||'未分配'),client.records.length,amounts([client],'出金')]);
+ const content=rows.length?table(['客户','业务员','提款笔数','提款金额'],rows):'<p class="fund-empty">今天暂无提款。</p>';
+ return metricCard('提款',summary,content,opened,true);
+}
 function customerMetric(label,clients,opened,showCards=false){
  const rows=clients.map(c=>[esc(c.name),esc(c.id),esc(c.owner||'未分配'),...(showCards?[c.cards.length]:[])]);
  const content=rows.length?table(['客户','客户 ID','负责人',...(showCards?['绑卡数量']:[])],rows):'<p class="fund-empty">暂无符合条件的客户</p>';
@@ -191,7 +209,7 @@ function fundDetails(cs,type,label,onlyToday){
 }
 function boardResults(opened=new Set()){
  const cs=boardRows();
- return `<div class="cards metric-grid fund-stats">${fundCard('入金',cs,'入金',opened)}${fundCard('提款',cs,'出金',opened)}</div>
+ return `<div class="cards metric-grid fund-stats">${fundCard('入金',cs,'入金',opened)}${withdrawalCard(cs,opened)}</div>
  <div class="cards metric-grid supplementary-stats">${customerMetric('实名客户',cs.filter(c=>c.stages?.[0]),opened)}${customerMetric('客户绑卡',cs.filter(bound),opened,true)}</div>`;
 }
 function boardExport(detail){
