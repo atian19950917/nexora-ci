@@ -172,20 +172,22 @@ function cardRecords(input: unknown, previous: Data[], clientKey: string) {
     const holder = value(draft.holder);
     const inputNumber = value(draft.number, Infinity);
     const number = inputNumber.replace(/[ -]/g, '');
-    if (inputNumber && !/^\d+$/.test(number)) throw new RequestError('卡号须为数字');
+    if (inputNumber && !/^(?:\+225)?\d+$/.test(number)) {
+      throw new RequestError('请输入数字卡号或 +225 开头的手机号码');
+    }
     const existing = previous.find(card => card.id === draft.id);
     const id = existing?.id ?? crypto.randomUUID();
     const last = value(draft.last, 4) || existing?.last;
     if (!bank || !holder || (!number && !existing)) {
-      throw new RequestError('请填写银行名称、持卡人姓名及完整卡号');
+      throw new RequestError('请填写银行名称、持卡人姓名及卡号或手机号码');
     }
     if (!number) {
       if (existing?.ciphertext && last !== existing.last) {
-        throw new RequestError('变更已登记银行卡的末四位时，请同时填写新的完整卡号');
+        throw new RequestError('变更末四位时，请同时填写新的卡号或手机号码');
       }
       return { ...existing, id, bank, holder, last };
     }
-    const suffix = number.length <= 4 ? '****' : number.slice(-4);
+    const suffix = number.replace(/^\+225/, '').length <= 4 ? '****' : number.slice(-4);
     return { id, bank, holder, last: suffix, ...(await encryptCard(number, clientKey + ':' + id)) };
   }));
 }

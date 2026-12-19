@@ -129,13 +129,13 @@ for (const gptFirst of [true,false]) {
   assert.equal(current.name,'GPT race');
   assert.equal(current.version,base.version+2);
 }
-for (const number of ['0','0012','00001','0000 1234-56','1'.repeat(20),'0'.repeat(150000)]) {
+for (const number of ['+225 07 00 00 00 01','+225-0123','0','0012','00001','0000 1234-56','1'.repeat(20),'0'.repeat(150000)]) {
   const client=(await local()).clients[0];
   const card={...client.cards[0],number};
   await status(via(admin,'write',{action:'profile',key,version:client.version,draft:{...client,cards:[card]}}),200);
   const saved=(await local()).clients[0];
   const digits=number.replace(/[ -]/g,'');
-  assert.equal(saved.cards[0].last,digits.length<=4?'****':digits.slice(-4));
+  assert.equal(saved.cards[0].last,digits.replace(/^\+225/, "").length<=4?'****':digits.slice(-4));
   assert.equal(saved.cards[0].number,undefined);
   const cipher=()=>JSON.parse(sql.prepare('SELECT profile FROM clients').get().profile).cards[0].ciphertext;
   const before=cipher();
@@ -143,7 +143,7 @@ for (const number of ['0','0012','00001','0000 1234-56','1'.repeat(20),'0'.repea
   await status(mod.writeWorkbench(request({action:'profile',key,version:saved.version,draft:saved}),{email:admin}),200);
   assert.equal(cipher(),before);
 }
-for(const number of ['','---','12ABC']){
+for(const number of ['','+225','+22601','++22501','12+225','---','12ABC']){
   const client=(await local()).clients[0];
   await status(via(admin,'write',{action:'profile',key,version:client.version,draft:{...client,cards:[{bank:'test',holder:'test',number}]}}),400);
 }
