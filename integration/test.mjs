@@ -21,7 +21,7 @@ INSERT INTO staff VALUES('青山','staff@example.org','["客户档案","积分�
 const DB={
  prepare(q){
    const stmt=sql.prepare(q); let args=[];
-   return {bind(...a){args=a;return this},first(){return stmt.get(...args)},all(){return stmt.columns().length ? {success:true,results:stmt.all(...args)} : {meta:stmt.run(...args)}}};
+   return {bind(...a){args=a;return this},first(){return stmt.get(...args)},run(){return stmt.run(...args)},all(){return stmt.columns().length ? {success:true,results:stmt.all(...args)} : {meta:stmt.run(...args)}}};
  },
  batch(stmts){sql.exec('BEGIN');try{const out=stmts.map(s=>s.all());sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}
 };
@@ -135,6 +135,14 @@ for (const number of ['+225 07 00 00 00 01','+225-0123','0','0012','00001','0000
   await status(via(admin,'write',{action:'profile',key,version:client.version,draft:{...client,cards:[card]}}),200);
   const saved=(await local()).clients[0];
   const digits=number.replace(/[ -]/g,'');
+  const reveal={action:'viewCardPhone',key,cardId:saved.cards[0].id};
+  await status(via(staff,'write',reveal),403);
+  await status(via('test@example.org','write',reveal),404);
+  const result=await via(admin,'write',reveal);
+  if(digits.startsWith('+225')){
+    assert.equal((await result.json()).phone,digits);
+    assert.ok(!(await local()).logs.some(l=>l.text.includes(digits)));
+  }else assert.equal(result.status,422);
   assert.equal(saved.cards[0].last,digits.replace(/^\+225/, "").length<=4?'****':digits.slice(-4));
   assert.equal(saved.cards[0].number,undefined);
   const cipher=()=>JSON.parse(sql.prepare('SELECT profile FROM clients').get().profile).cards[0].ciphertext;

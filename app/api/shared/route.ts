@@ -37,7 +37,7 @@ export async function POST(request:Request) {
       origin:new URL(endpoint).origin,'content-type':'application/json'
     }, body:data.body});
     if (data.op==='mcp') return await runTool(internal,user);
-    if (!['profile','points','trash','restore','staff'].includes(JSON.parse(data.body)?.action)) return fail(403);
+    if (!['profile','points','trash','restore','staff','viewCardPhone'].includes(JSON.parse(data.body)?.action)) return fail(403);
     return await writeWorkbench(internal,user,'gpt');
   } catch { return fail(503); }
 }

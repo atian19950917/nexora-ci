@@ -342,6 +342,24 @@ export async function writeWorkbench(request: Request,user:Identity,source:'web'
       if (error instanceof RequestError) throw error;
       throw new RequestError('请求格式无效');
     }
+    if (body.action === 'viewCardPhone') {
+      if (!access.includes('客户档案')) throw new RequestError('无权查看',403);
+      const row = await db.prepare('SELECT * FROM clients WHERE key = ? AND deleted_at IS NULL')
+        .bind(value(body.key,80)).first<Client>();
+      if (!row || (name !== admin && row.owner !== name)) throw new RequestError('客户不存在',404);
+      const card = JSON.parse(row.profile).cards?.find((item:Data) => item.id && item.id === body.cardId);
+      if (!card?.ciphertext || !card.iv) throw new RequestError('没有已登记的手机号',404);
+      const decode = (s:string) => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
+      if (!config.NEXORA_CARD_KEY) throw new RequestError('号码服务暂不可用',503);
+      const key = await crypto.subtle.importKey('raw',decode(config.NEXORA_CARD_KEY),'AES-GCM',false,['decrypt']);
+      const phone = new TextDecoder().decode(await crypto.subtle.decrypt({
+        name:'AES-GCM',iv:decode(card.iv),additionalData:new TextEncoder().encode(row.key+':'+card.id)
+      },key,decode(card.ciphertext)));
+      if (!/^\+225\d+$/.test(phone)) throw new RequestError('仅可查看以 +225 开头的已绑定手机号',422);
+      await db.prepare('INSERT INTO history (id, actor, date, action) VALUES (?, ?, ?, ?)')
+        .bind(crypto.randomUUID(),staffName || name,new Date().toISOString(),'查看绑定手机号 · '+row.customer_id).run();
+      return response({phone});
+    }
     const audit = (action: string) => db.prepare(
       'INSERT INTO history (id, actor, date, action) SELECT ?, ?, ?, ? WHERE changes() = 1',
     ).bind(crypto.randomUUID(), staffName || name, new Date().toISOString(), action);
