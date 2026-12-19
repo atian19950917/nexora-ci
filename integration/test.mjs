@@ -129,7 +129,8 @@ for (const gptFirst of [true,false]) {
   assert.equal(current.name,'GPT race');
   assert.equal(current.version,base.version+2);
 }
-for (const number of ['+225 07 00 00 00 01','+225-0123','0','0012','00001','0000 1234-56','1'.repeat(20),'0'.repeat(150000)]) {
+const phones=['+225 07 00 00 00 01','+225-0123','0000 1234-56','0700000001','2250700000001','002250700000001','07000001','700000001'];
+for (const number of [...phones,'0','0012','00001','1'.repeat(16),'1'.repeat(20),'0'.repeat(150000)]) {
   const client=(await local()).clients[0];
   const card={...client.cards[0],number};
   await status(via(admin,'write',{action:'profile',key,version:client.version,draft:{...client,cards:[card]}}),200);
@@ -139,8 +140,13 @@ for (const number of ['+225 07 00 00 00 01','+225-0123','0','0012','00001','0000
   await status(via(staff,'write',reveal),403);
   await status(via('test@example.org','write',reveal),404);
   const result=await via(admin,'write',reveal);
-  if(digits.startsWith('+225')){
+  if(phones.includes(number)){
     assert.equal((await result.json()).phone,digits);
+    sql.prepare('UPDATE staff SET permissions=? WHERE email=?').run('["客户档案"]',staff);
+    const employeeView=await via(staff,'write',reveal);
+    assert.equal(employeeView.status,200);
+    assert.equal((await employeeView.json()).phone,digits);
+    sql.prepare('UPDATE staff SET permissions=? WHERE email=?').run('["交易看板"]',staff);
     assert.ok(!(await local()).logs.some(l=>l.text.includes(digits)));
   }else assert.equal(result.status,422);
   assert.equal(saved.cards[0].last,digits.replace(/^\+225/, "").length<=4?'****':digits.slice(-4));

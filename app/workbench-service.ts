@@ -352,10 +352,13 @@ export async function writeWorkbench(request: Request,user:Identity,source:'web'
       const decode = (s:string) => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
       if (!config.NEXORA_CARD_KEY) throw new RequestError('号码服务暂不可用',503);
       const key = await crypto.subtle.importKey('raw',decode(config.NEXORA_CARD_KEY),'AES-GCM',false,['decrypt']);
-      const phone = new TextDecoder().decode(await crypto.subtle.decrypt({
+      const rawNumber = new TextDecoder().decode(await crypto.subtle.decrypt({
         name:'AES-GCM',iv:decode(card.iv),additionalData:new TextEncoder().encode(row.key+':'+card.id)
       },key,decode(card.ciphertext)));
-      if (!/^\+225\d+$/.test(phone)) throw new RequestError('仅可查看以 +225 开头的已绑定手机号',422);
+      const phone = rawNumber.trim().replace(/[\s()-]/g,'');
+      if (!/^(?:\+225\d+|(?:(?:00)?225)?\d{8,10})$/.test(phone)) {
+        throw new RequestError('未识别为手机号，普通银行卡号不可查看',422);
+      }
       await db.prepare('INSERT INTO history (id, actor, date, action) VALUES (?, ?, ?, ?)')
         .bind(crypto.randomUUID(),staffName || name,new Date().toISOString(),'查看绑定手机号 · '+row.customer_id).run();
       return response({phone});
