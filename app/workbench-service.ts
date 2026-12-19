@@ -76,7 +76,12 @@ async function encryptCard(number: string, scope: string) {
   const encrypted = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: codec.encode(scope) }, key, codec.encode(number),
   );
-  return { iv: btoa(String.fromCharCode(...iv)), ciphertext: btoa(String.fromCharCode(...new Uint8Array(encrypted))) };
+  const ciphertextBytes = new Uint8Array(encrypted);
+  let binary = '';
+  for (let start = 0; start < ciphertextBytes.length; start += 8192) {
+    binary += String.fromCharCode(...ciphertextBytes.subarray(start, start + 8192));
+  }
+  return { iv: btoa(String.fromCharCode(...iv)), ciphertext: btoa(binary) };
 }
 
 function withRecordKeys(rows: Data[]): Data[] {
@@ -165,7 +170,9 @@ function cardRecords(input: unknown, previous: Data[], clientKey: string) {
   return Promise.all(objects(input, 30).map(async draft => {
     const bank = value(draft.bank);
     const holder = value(draft.holder);
-    const number = value(draft.number);
+    const inputNumber = value(draft.number, Infinity);
+    const number = inputNumber.replace(/[ -]/g, '');
+    if (inputNumber && !/^\d+$/.test(number)) throw new RequestError('卡号须为数字');
     const existing = previous.find(card => card.id === draft.id);
     const id = existing?.id ?? crypto.randomUUID();
     const last = value(draft.last, 4) || existing?.last;
@@ -178,7 +185,8 @@ function cardRecords(input: unknown, previous: Data[], clientKey: string) {
       }
       return { ...existing, id, bank, holder, last };
     }
-    return { id, bank, holder, last: number.slice(-4), ...(await encryptCard(number, clientKey + ':' + id)) };
+    const suffix = number.length <= 4 ? '****' : number.slice(-4);
+    return { id, bank, holder, last: suffix, ...(await encryptCard(number, clientKey + ':' + id)) };
   }));
 }
 
