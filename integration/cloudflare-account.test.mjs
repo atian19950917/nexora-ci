@@ -18,3 +18,11 @@ test('reject unknown zone and permission failures',async()=>{
   await assert.rejects(resolveAccount('test','bad',zone,async()=>Response.json({success:true,result:{...zoneData.result,name:'example.com'}})),/ownership/);
   await assert.rejects(resolveAccount('test',id,zone,async()=>Response.json({errors:[]},{status:403})),/403/);
 });
+test('obsolete zone ID requires one active domain, existing worker and matching D1',async()=>{
+  const config={routes:[{zone_id:zone}],d1_databases:[{binding:'DB',database_id:'fixture',database_name:'nexora-ci'}]};
+  const active={...zoneData.result,id:'d'.repeat(32),status:'active'};
+  const responses=[{}, {success:true,result:[active]}, {}, {success:true,result:{uuid:'fixture',name:'nexora-ci'}}];
+  assert.equal(await resolveAccount('test','bad',zone,async()=>Response.json(responses.shift()),config),id);
+  assert.equal(config.routes[0].zone_id,active.id);
+  assert.equal(responses.length,0);
+});
