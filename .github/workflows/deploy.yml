@@ -57,6 +57,4 @@ jobs:
 
       - name: Deploy Worker
         if: steps.cf.outputs.ready == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler@4.92.0 deploy --config dist/server/wrangler.json

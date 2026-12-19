@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveAccount} from '../scripts/cloudflare-account.mjs';
+import {resolveAccount,tokenValue} from '../scripts/cloudflare-account.mjs';
+test('normalize one authorization header and reject extra lines',()=>{
+  assert.equal(tokenValue('  Authorization: Bearer test_value-1 '),'test_value-1');
+  assert.equal(tokenValue('CLOUDFLARE_API_TOKEN="test"'),'test');
+  assert.throws(()=>tokenValue('test\nOTHER=1'));
+});
 const id='a'.repeat(32), zone='b'.repeat(32), old='c'.repeat(32);
 const zoneData={success:true,result:{name:'sahamia.com',id:zone,account:{id}}};
 test('trim account and verify existing service',async()=>{

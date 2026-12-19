@@ -1,9 +1,18 @@
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+function unquote(value) {
+  return value.trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+}
+export function tokenValue(raw) {
+  const value = unquote(unquote(raw || '').replace(/^(?:CLOUDFLARE_API_TOKEN\s*=\s*|(?:Authorization:\s*)?Bearer\s+)/i,''));
+  if (!/^[A-Za-z0-9._~-]+$/.test(value)) throw new Error('Invalid API token format. Store a single raw Cloudflare API token.');
+  return value;
+}
+
 // Resolve only the pinned zone. Never select the first account visible to a token.
 export async function resolveAccount(token, configured, zone, request = fetch, config) {
-  const id = (configured || '').trim();
+  const id = unquote(unquote(configured || '').replace(/^CLOUDFLARE_ACCOUNT_ID\s*=\s*/i,''));
   const valid = value => /^[a-f0-9]{32}$/i.test(value || '');
   if (!token || !valid(zone)) throw new Error('Missing Cloudflare credential or invalid zone ID');
   const get = path => request('https://api.cloudflare.com/client/v4/' + path, {
@@ -50,9 +59,12 @@ export async function resolveAccount(token, configured, zone, request = fetch, c
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const file = 'dist/server/wrangler.json';
   const config = JSON.parse(readFileSync(file,'utf8'));
-  const account = await resolveAccount(process.env.CLOUDFLARE_API_TOKEN,
+  const token = tokenValue(process.env.CLOUDFLARE_API_TOKEN);
+  console.log('::add-mask::' + token);
+  const account = await resolveAccount(token,
     process.env.CLOUDFLARE_ACCOUNT_ID, process.argv[2],fetch,config);
   writeFileSync(file,JSON.stringify(config,null,2)+'\n');
   console.log('::add-mask::' + account);
   appendFileSync(process.env.GITHUB_ENV, 'CLOUDFLARE_ACCOUNT_ID=' + account + '\n');
+  appendFileSync(process.env.GITHUB_ENV, 'CLOUDFLARE_API_TOKEN=' + token + '\n');
 }
