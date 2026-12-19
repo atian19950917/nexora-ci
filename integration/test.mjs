@@ -99,6 +99,36 @@ globalThis.identity={email:admin};
 const foreign=request(point);
 foreign.headers.set('origin','https://other.invalid');
 await status(mod.forward('write',foreign),403);
+for (const gptFirst of [true,false]) {
+  const base=(await local()).clients[0];
+  const edit=(gpt)=>({
+    action:'profile',key:base.key,version:base.version,base,
+    draft:{...base,name:(gpt?'GPT':'Web')+base.version,...(gpt?{note:'GPT note'+base.version}:{phone:'56789'+base.version}),
+      records:[{...base.records[0],amount:(gpt?455:444)+base.version},...base.records.slice(1),
+        {type:'入金',kind:'续充',currency:'XOF',amount:gpt?34:56}]}
+  });
+  const save=gpt=>gpt?via(admin,'write',edit(true)):mod.writeWorkbench(request(edit(false)),{email:admin});
+  await status(save(gptFirst),200);
+  await status(save(!gptFirst),200);
+  const stored=(await local()).clients[0];
+  assert.deepEqual(stored,(await (await via(admin)).json()).clients[0]);
+  assert.equal(stored.name,'GPT'+base.version);
+  assert.equal(stored.phone,'56789'+base.version);
+  assert.equal(stored.note,'GPT note'+base.version);
+  assert.equal(stored.records[0].amount,455+base.version);
+  assert.deepEqual(stored.records.slice(-2).map(x=>x.amount).sort(),[34,56]);
+}
+{
+  const base=(await local()).clients[0];
+  const payload=(name)=>({action:'profile',base,key:base.key,version:base.version,draft:{...base,name}});
+  await Promise.all([
+    status(mod.writeWorkbench(request(payload('Web race')),{email:admin}),200),
+    status(via(admin,'write',payload('GPT race')),200),
+  ]);
+  const current=(await local()).clients[0];
+  assert.equal(current.name,'GPT race');
+  assert.equal(current.version,base.version+2);
+}
 globalThis.fetch=()=>{throw Error('offline')};
 await status(via(admin),503);
 delete mockEnv.WORKBENCH_BRIDGE_KEY;

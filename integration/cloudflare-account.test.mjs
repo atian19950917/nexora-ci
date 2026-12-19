@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {resolveAccount} from '../scripts/cloudflare-account.mjs';
+const id='a'.repeat(32), zone='b'.repeat(32), old='c'.repeat(32);
+const zoneData={success:true,result:{name:'sahamia.com',id:zone,account:{id}}};
+test('trim account and verify existing service',async()=>{
+  assert.equal(await resolveAccount('test',id+'\n',zone,async url=>{
+    assert.ok(url.endsWith('/accounts/'+id+'/workers/services/nexora-ci'));
+    return Response.json({});
+  }),id);
+});
+test('7003 resolves pinned zone and confirms worker',async()=>{
+  const queue=[Response.json({errors:[{code:7003}]},{status:404}),Response.json(zoneData),Response.json({})];
+  assert.equal(await resolveAccount('test',old,zone,async()=>queue.shift()),id);
+  assert.equal(queue.length,0);
+});
+test('reject unknown zone and permission failures',async()=>{
+  await assert.rejects(resolveAccount('test','bad',zone,async()=>Response.json({success:true,result:{...zoneData.result,name:'example.com'}})),/ownership/);
+  await assert.rejects(resolveAccount('test',id,zone,async()=>Response.json({errors:[]},{status:403})),/403/);
+});

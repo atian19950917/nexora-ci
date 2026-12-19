@@ -23,7 +23,9 @@ export async function POST(request:Request) {
     if (!data) return fail(401);
     const db = env.DB;
     if (!db) return fail(503);
-    const [,receipt] = await db.batch([
+    const [, , ,receipt] = await db.batch([
+      db.prepare('CREATE TABLE IF NOT EXISTS workbench_nonces (nonce TEXT PRIMARY KEY NOT NULL, expires INTEGER NOT NULL)'),
+      db.prepare('CREATE INDEX IF NOT EXISTS workbench_expiry ON workbench_nonces(expires)'),
       db.prepare('DELETE FROM workbench_nonces WHERE expires < ?').bind(now),
       db.prepare('INSERT OR IGNORE INTO workbench_nonces(nonce,expires) VALUES (?,?)').bind(data.nonce,now+130000)
     ]);
@@ -36,6 +38,6 @@ export async function POST(request:Request) {
     }, body:data.body});
     if (data.op==='mcp') return await runTool(internal,user);
     if (!['profile','points','trash','restore','staff'].includes(JSON.parse(data.body)?.action)) return fail(403);
-    return await writeWorkbench(internal,user);
+    return await writeWorkbench(internal,user,'gpt');
   } catch { return fail(503); }
 }

@@ -307,7 +307,7 @@ function restoreClient(key){
  const row=db.trash.find(record=>record.key===key);
  if(row)mutate({action:'restore',key,version:row.version});
 }
-function commit(){if(!draft.name.trim()||!draft.id?.trim())return alert('请填写客户名称及 ID');if(!owners.includes(draft.owner))return alert('请选择客户负责人');mutate({action:'profile',key:draft.version?draft.key:'',version:draft.version,draft},true)}
+function commit(){if(!draft.name.trim()||!draft.id?.trim())return alert('请填写客户名称及 ID');if(!owners.includes(draft.owner))return alert('请选择客户负责人');mutate({action:'profile',key:draft.version?draft.key:'',version:draft.version,base:draft.version?db.clients.find(c=>c.key===draft.key):undefined,draft},true)}
 function points(key){
  const c=visible().find(row=>row.key===key);if(!c)return;
  const operation=({1:'invite',2:'activate',3:'sign',4:'discount',5:'redeem'})[prompt('1 登记已邀请好友总数；2 激活好友；3 签到登记；4 抵扣手续费；5 兑换 USD')];
@@ -320,5 +320,10 @@ function points(key){
 function exportCSV(){let rows=[['客户','ID','负责人','XOF入金','EUR入金','USD入金'],...visible().map(c=>[c.name,c.id,c.owner,...curr.map(k=>(c.records||[]).filter(r=>r.type==='入金'&&r.currency===k).reduce((s,r)=>s+Number(r.amount),0))])];downloadCSV(rows,'客户档案.csv')}function downloadCSV(rows,filename){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(v=>'"'+String(typeof v==='string'&&/^[=+@\-\t\r\n]/.test(v)?"'"+v:v).replace(/"/g,'""')+'"').join(',')).join('\n')],{type:'text/csv'}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}function autoRefresh(){if(canAutoRefresh())void refresh(true)}
 window.addEventListener('focus',autoRefresh);
 document.addEventListener('visibilitychange',autoRefresh);
-setInterval(autoRefresh,15000);
+let polling=false;
+setInterval(async()=>{
+ if(polling||!canAutoRefresh())return;
+ polling=true;
+ try{await refresh(true)}finally{polling=false}
+},3000);
 import('/brvm-calendar.mjs').then(module=>{fundSchedule=module.fundSchedule}).catch(()=>{fundSchedule=()=>null}).finally(refresh);</script></html>

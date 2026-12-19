@@ -281,7 +281,42 @@ function points(profile: Data, operation: unknown, rawAmount: unknown) {
   }
 }
 
-export async function writeWorkbench(request: Request,user:Identity) {
+// Only the authenticated bridge may select GPT priority. Never trust a body flag.
+function mergeDraft(base: Data, draft: Data, current: Data, preferDraft: boolean) {
+  const equal = (a: unknown,b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const choose = (before: any, proposed: any, stored: any) =>
+    equal(before,proposed) ? stored : preferDraft || equal(before,stored) ? proposed : stored;
+  const merged: Data = {...current};
+  for (const field of ['id','owner','business','name','phone','email','date','level','credit','communication','note','cards']) {
+    merged[field] = choose(base[field],draft[field],current[field]);
+  }
+  merged.stages = current.stages.map((flag:boolean,i:number) => choose(base.stages?.[i],draft.stages?.[i],flag));
+  const mergeRows = (original:Data[], edited:Data[], latest:Data[]) => {
+    const prior = new Map(original.map(row=>[row.recordKey,row]));
+    const now = new Map(latest.map(row=>[row.recordKey,row]));
+    const changes = new Map(edited.filter(row=>row.recordKey).map(row=>[row.recordKey,row]));
+    const rows:Data[] = [];
+    for (const key of new Set([...now.keys(), ...prior.keys()])) {
+      const old = prior.get(key), next = changes.get(key), saved = now.get(key);
+      if (!old) { if (saved) rows.push(saved); continue; }
+      if (!next || !saved) {
+        const selected = choose(old,next,saved);
+        if (selected) rows.push(selected);
+        continue;
+      }
+      const result:Data = {...saved};
+      for (const field of Object.keys(next)) result[field] = choose(old[field],next[field],saved[field]);
+      rows.push(result);
+    }
+    return rows.concat(edited.filter(row=>!row.recordKey));
+  };
+  merged.records = mergeRows(base.records || [], draft.records || [], current.records || []);
+  merged.extra = Object.fromEntries(extraNames.map(section=>[section,mergeRows(
+    base.extra?.[section] || [],draft.extra?.[section] || [],current.extra?.[section] || [])]));
+  return merged;
+}
+
+export async function writeWorkbench(request: Request,user:Identity,source:'web'|'gpt'='web') {
   try {
     const { db, email, name, staffName, access } = await session(user);
     if (request.headers.get('origin') !== new URL(request.url).origin || !request.headers.get('content-type')?.startsWith('application/json')) {
@@ -360,35 +395,54 @@ export async function writeWorkbench(request: Request,user:Identity) {
     if (body.action !== 'profile' && body.action !== 'points') throw new RequestError('操作无效');
     if (!access.includes(body.action === 'profile' ? '客户档案' : '积分权益')) throw new RequestError('没有模块权限', 403);
     const requested = value(body.key, 80);
-    const existing = requested ? await db.prepare('SELECT * FROM clients WHERE key = ?').bind(requested).first<Client>() : null;
-    if (requested && (!existing || (name !== admin && existing.owner !== name) || existing.deleted_at)) throw new RequestError('客户记录不存在', 404);
-    if (existing && body.version !== existing.version) throw new RequestError('记录已更新，请刷新后重试', 409);
-    const key = existing?.key ?? crypto.randomUUID();
-    const previous = existing ? JSON.parse(existing.profile) : { points: 0, invited: 0, invites: 0, fee: 30, usd: 0, signs: [], signPoints: 0 };
-    let profile, owner, customerId;
-    if (body.action === 'profile') {
-      const draft = body.draft;
-      if (!draft || typeof draft !== 'object') throw new RequestError('客户档案无效');
-      customerId = value(draft.id, 100);
-      if (!customerId) throw new RequestError('请填写客户 ID');
-      owner = name === admin ? value(draft.owner) : name;
-      if (!(await knownEmployee(db, owner))) throw new RequestError('请选择客户负责人');
-      profile = await profileData(draft, previous, key);
-    } else {
-      if (!existing) throw new RequestError('客户记录不存在', 404);
-      points(previous, body.operation, body.amount);
-      profile = previous;
-      owner = existing.owner;
-      customerId = existing.customer_id;
+    const proposed = body.draft;
+    // A competing save can land between SELECT and UPDATE. Re-read after a
+    // failed compare-and-swap only, never after an ambiguous network error.
+    for (let attempt = 0; ; attempt++) {
+      body.draft = proposed;
+      const existing = requested ? await db.prepare('SELECT * FROM clients WHERE key = ?').bind(requested).first<Client>() : null;
+      if (requested && (!existing || (name !== admin && existing.owner !== name) || existing.deleted_at)) throw new RequestError('客户记录不存在', 404);
+      if (existing && body.version !== existing.version) {
+        const base = body.base;
+        if (body.action !== 'profile' || !base || base.key !== existing.key ||
+            base.version !== body.version || !Number.isSafeInteger(body.version) ||
+            body.version < 1 || body.version >= existing.version ||
+            base.owner !== existing.owner || base.id !== existing.customer_id ||
+            !body.draft || body.draft.key !== existing.key) {
+          throw new RequestError('记录已更新，请刷新后重试',409);
+        }
+        body.draft = mergeDraft(base,body.draft,publicProfile(existing),source==='gpt');
+      }
+      const key = existing?.key ?? crypto.randomUUID();
+      const previous = existing ? JSON.parse(existing.profile) : { points: 0, invited: 0, invites: 0, fee: 30, usd: 0, signs: [], signPoints: 0 };
+      let profile, owner, customerId;
+      if (body.action === 'profile') {
+        const draft = body.draft;
+        if (!draft || typeof draft !== 'object') throw new RequestError('客户档案无效');
+        customerId = value(draft.id, 100);
+        if (!customerId) throw new RequestError('请填写客户 ID');
+        owner = name === admin ? value(draft.owner) : name;
+        if (!(await knownEmployee(db, owner))) throw new RequestError('请选择客户负责人');
+        profile = await profileData(draft, previous, key);
+      } else {
+        if (!existing) throw new RequestError('客户记录不存在', 404);
+        points(previous, body.operation, body.amount);
+        profile = previous;
+        owner = existing.owner;
+        customerId = existing.customer_id;
+      }
+      const serialized = JSON.stringify({ ...profile, updatedAt: new Date().toISOString() });
+      const write = existing
+        ? db.prepare('UPDATE clients SET profile = ?, customer_id = ?, owner = ?, version = version + 1 WHERE key = ? AND version = ? AND owner = ?')
+            .bind(serialized, customerId, owner, key, existing.version, existing.owner)
+        : db.prepare('INSERT INTO clients (key, customer_id, owner, version, profile) VALUES (?, ?, ?, 1, ?)')
+            .bind(key, customerId, owner, serialized);
+      const [result] = await db.batch([write, audit((body.action === 'profile' ? '保存客户' : '积分操作') + ' · ' + customerId)]);
+      if (result.meta.changes !== 1) {
+        if (attempt < 2 && existing && body.action === 'profile' && body.base) continue;
+        throw new RequestError('记录已更新，请刷新后重试', 409);
+      }
+      return response({ ok: true });
     }
-    const serialized = JSON.stringify({ ...profile, updatedAt: new Date().toISOString() });
-    const write = existing
-      ? db.prepare('UPDATE clients SET profile = ?, customer_id = ?, owner = ?, version = version + 1 WHERE key = ? AND version = ? AND owner = ?')
-          .bind(serialized, customerId, owner, key, existing.version, existing.owner)
-      : db.prepare('INSERT INTO clients (key, customer_id, owner, version, profile) VALUES (?, ?, ?, 1, ?)')
-          .bind(key, customerId, owner, serialized);
-    const [result] = await db.batch([write, audit((body.action === 'profile' ? '保存客户' : '积分操作') + ' · ' + customerId)]);
-    if (result.meta.changes !== 1) throw new RequestError('记录已更新，请刷新后重试', 409);
-    return response({ ok: true });
   } catch (error) { return failure(error); }
 }
