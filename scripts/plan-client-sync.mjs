@@ -51,10 +51,39 @@ const different = source.filter(row => {
     (row.owner !== match.owner || !isDeepStrictEqual(JSON.parse(row.profile), JSON.parse(match.profile)));
 });
 const targetActive = target.filter(row => !row.deleted_at);
+// Compare business IDs even when the two workbenches generated different local keys.
+// Keep key conflicts above for the SQL safety check. Never emit customer details.
+function ledger(row) {
+  const { records = [] } = JSON.parse(row.profile);
+  if (!Array.isArray(records)) throw new Error('Invalid ledger');
+  const entries = { 入金: [], 出金: [] };
+  for (const { type, currency, amount, date, kind } of records) {
+    const scale = currency === 'XOF' ? 1 : 100;
+    const units = Math.round(Number(amount) * scale);
+    if (!['入金', '出金'].includes(type) || !['XOF', 'EUR', 'USD'].includes(currency) ||
+        !Number.isSafeInteger(units) || units <= 0 || units / scale !== Number(amount)) {
+      throw new Error('Invalid transaction');
+    }
+    entries[type].push(JSON.stringify([currency, units, date, kind]));
+  }
+  entries.入金.sort();
+  entries.出金.sort();
+  return entries;
+}
+const shared = source.filter(row => {
+  const other = byId.get(row.customer_id);
+  return other && !other.deleted_at;
+}).map(row => [ledger(row), ledger(byId.get(row.customer_id))]);
+function differences(type) {
+  return shared.filter(([a, b]) => !isDeepStrictEqual(a[type], b[type])).length;
+}
 const encrypted = missing.filter(row => JSON.parse(row.profile).cards?.some(card => card.ciphertext));
 console.log(JSON.stringify({
   sourceActive: source.length,
   targetActive: targetActive.length,
+  sharedActive: shared.length,
+  depositLedgerDifferences: differences('入金'),
+  withdrawalLedgerDifferences: differences('出金'),
   missing: missing.length,
   targetOnly: targetActive.filter(row => !sourceIds.has(row.customer_id)).length,
   existingDifferences: different.length,
