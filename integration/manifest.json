@@ -15,6 +15,7 @@
     "src": "integration/site/public/workbench.html.txt",
     "before": "610367d7f3b7e902b4d0a5c76f34b9d072533d0fea5c1d45213584ffd2abdd13",
     "accepted": [
+      "6b3ca83cec46f83797e2932b4619b3f9485783762f77f2f5dc63daaf344af48d",
       "eee7855bf7d914a945de78367bf5716b3d6073c378d0db1c9b569081167b94c4",
       "ad1cc58e447c5694108286a3d0d8a5b031be57c0d2b3d833e315a2c3dc4474a5"
     ]

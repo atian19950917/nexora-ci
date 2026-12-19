@@ -129,11 +129,14 @@ function boardColumns(opened=new Set()){
  }).join('')}</div>`;
 }
 function amounts(cs,type,onlyToday=false){
+ const isNet=type==='净入金';
  const sums=new Map();
  for(const client of cs)for(const row of client.records||[]){
-   if(row.type!==type||(onlyToday&&row.date!==today()))continue;
+   if(onlyToday&&row.date!==today())continue;
+   if(isNet?row.type!=='入金'&&row.type!=='出金':row.type!==type)continue;
    const scale=row.currency==='XOF'?1:100;
-   sums.set(row.currency,(sums.get(row.currency)||0)+Math.round(Number(row.amount)*scale));
+   const amount=Math.round(Number(row.amount)*scale);
+   sums.set(row.currency,(sums.get(row.currency)||0)+(isNet&&row.type==='出金'?-amount:amount));
  }
  return curr.filter(currency=>sums.has(currency)).map(currency=>money(sums.get(currency)/(currency==='XOF'?1:100),currency)).join(' / ')||'—';
 }
@@ -205,7 +208,7 @@ function boardExport(detail){
  const rows=detail?[['客户','客户 ID','业务员','流水分类','币种','金额','日期'],...cs.flatMap(c=>(c.records||[]).map(r=>[c.name,c.id,c.owner||'未分配',r.kind||r.type,r.currency,r.amount,r.date]))]:[['客户','客户 ID','负责人','入金','提现'],...cs.map(c=>[c.name,c.id,c.owner,amounts([c],'入金'),amounts([c],'出金')])];
  downloadCSV(rows,detail?'资金流水.csv':'交易汇总.csv');
 }
-function clientList(cs){return table(['客户','客户ID','手机号','负责人 / 邀请码','交易进度','累计签到','注册日期','会员等级','信用分','累计入金','待办事项'],cs.map(c=>{let n=stage(c);return [`<a onclick="edit('${c.key}')">${esc(c.name)}</a>`,esc(c.id),esc(c.phone),`${esc(c.owner)}<br><strong>${ownerCode(c.owner)}</strong>`,`<progress max="3" value="${n}"></progress><br><small>${n}/3 阶段 · ${['待KYC','待入金','待提现','已完成'][n]}</small>`,(c.signs||[]).length+' 次',esc(c.date),esc(c.level),esc(c.credit)+' / 100',amounts([c],'入金'),esc(c.note||'—')]}))+`<p><b>总计：${cs.length} 条客户数据　累计入金：${amounts(cs,'入金')}</b></p>`}function listOnly(){$('list').innerHTML=clientList(visible().filter(c=>[c.name,c.id,c.phone,c.owner,c.note].join(' ').toLowerCase().includes(query.toLowerCase())))}function field(label,key,type='text',opts){return `<label>${label}${opts?`<select onchange="draft['${key}']=this.value">${opts.map(x=>`<option ${draft[key]===x?'selected':''}>${x}</option>`).join('')}</select>`:`<input type="${type}" value="${esc(draft[key])}" oninput="draft['${key}']=this.value">`}</label>`}function textArea(label,key){return `<label class="wide">${label}<textarea rows="3" oninput="draft['${key}']=this.value">${esc(draft[key])}</textarea></label>`}
+function clientList(cs){return table(['客户','客户ID','手机号','负责人 / 邀请码','交易进度','累计签到','注册日期','会员等级','信用分','累计入金','待办事项'],cs.map(c=>{let n=stage(c);return [`<a onclick="edit('${c.key}')">${esc(c.name)}</a>`,esc(c.id),esc(c.phone),`${esc(c.owner)}<br><strong>${ownerCode(c.owner)}</strong>`,`<progress max="3" value="${n}"></progress><br><small>${n}/3 阶段 · ${['待KYC','待入金','待提现','已完成'][n]}</small>`,(c.signs||[]).length+' 次',esc(c.date),esc(c.level),esc(c.credit)+' / 100',amounts([c],'净入金'),esc(c.note||'—')]}))+`<p><b>总计：${cs.length} 条客户数据　总入金：${amounts(cs,'入金')}　总净入金：${amounts(cs,'净入金')}</b></p>`}function listOnly(){$('list').innerHTML=clientList(visible().filter(c=>[c.name,c.id,c.phone,c.owner,c.note].join(' ').toLowerCase().includes(query.toLowerCase())))}function field(label,key,type='text',opts){return `<label>${label}${opts?`<select onchange="draft['${key}']=this.value">${opts.map(x=>`<option ${draft[key]===x?'selected':''}>${x}</option>`).join('')}</select>`:`<input type="${type}" value="${esc(draft[key])}" oninput="draft['${key}']=this.value">`}</label>`}function textArea(label,key){return `<label class="wide">${label}<textarea rows="3" oninput="draft['${key}']=this.value">${esc(draft[key])}</textarea></label>`}
 function ownerField(){
  const label='负责人（必填）';
  if(role!=='总管理')return `<label>${label}<input value="${esc(role)}" readonly></label>`;
