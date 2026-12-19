@@ -224,44 +224,51 @@ function ownerField(){
  const options=owners.map(owner=>`<option ${owner===draft.owner?'selected':''}>${esc(owner)}</option>`).join('');
  return `<label>${label}<select required onchange="draft.owner=this.value"><option value="" disabled ${owners.includes(draft.owner)?'':'selected'}>请选择负责人</option>${options}</select></label>`;
 }
-function section(t,b,open=false){return `<details ${open?'open':''}><summary>${t}</summary>${b}</details>`}function clearDraft(){draft=null;$('dlg').replaceChildren()}$('dlg').addEventListener('close',clearDraft);function hidePhone(button){
- clearTimeout(button.timer);
- button.request?.abort();
- button.request=null;
- button.disabled=false;
- button.nextElementSibling.textContent='';
- button.textContent='查看手机号';
+function section(t,b,open=false){return `<details ${open?'open':''}><summary>${t}</summary>${b}</details>`}function clearDraft(){draft=null;$('dlg').replaceChildren()}$('dlg').addEventListener('close',clearDraft);
+const walletPhones=new WeakMap();
+function walletLocal(value){
+ return value.replace(/[\s()-]/g,'').replace(/^(?:\+|00)225|^225(?=\d{10}$)/,'');
 }
-async function showPhone(button,i){
- const output=button.nextElementSibling;
- if(output.textContent)return hidePhone(button);
- const card=draft.cards[i];
- const controller=new AbortController();
- button.request=controller;
- button.disabled=true;
+function walletFields(card,i){
+ const local=card.number??walletPhones.get(card)??'';
+ return `<fieldset><legend>Wave 钱包 ${i+1}</legend>
+ <label>手机号<div style="display:flex;align-items:center;gap:10px"><span>+225</span>
+ <input type="tel" inputmode="numeric" autocomplete="off" style="flex:1;min-width:0" data-wallet="${i}"
+ value="${esc(local)}" placeholder="请输入客户本地号码"
+ oninput="draft.cards[${i}].number=this.value=walletLocal(this.value)"></div></label>
+ <small></small><button type="button" onclick="draft.cards.splice(${i},1);drawEdit()">移除此钱包</button></fieldset>`;
+}
+async function loadWallet(input){
+ const card=draft.cards[input.dataset.wallet];
+ if(!card?.id||card.number!=null||walletPhones.has(card))return;
+ const note=input.closest('fieldset').querySelector('small');
+ note.textContent='正在读取手机号…';
  try{
-   let phone=(card.number||'').trim().replace(/[ -]/g,'');
-   if(!phone&&card.id){
-     const res=await fetch('/api/workbench',{method:'POST',cache:'no-store',signal:controller.signal,
-       headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'viewCardPhone',key:draft.key,cardId:card.id})});
-     const data=await res.json();
-     if(!res.ok)throw Error(data.error||'暂时无法查看手机号');
-     phone=data.phone;
-   }
-   if(!/^(?:\+225\d+|(?:(?:00)?225)?\d{8,10})$/.test(phone))throw Error('未识别为手机号，普通银行卡号不可查看');
-   if(controller.signal.aborted||!button.isConnected||!$('dlg').open||document.hidden)return;
-   output.textContent=phone;
-   button.textContent='隐藏手机号';
-   button.timer=setTimeout(()=>hidePhone(button),15000);
- }catch(e){if(!controller.signal.aborted)alert(e.message)}
- finally{if(button.request===controller)button.disabled=false}
+  const res=await fetch('/api/workbench',{method:'POST',cache:'no-store',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'viewCardPhone',key:draft.key,cardId:card.id})});
+  const data=await res.json();
+  if(!res.ok)throw Error(data.error||'暂时无法读取手机号');
+  const local=walletLocal(data.phone);
+  if(!/^\d+$/.test(local))throw Error('无法识别原号码');
+  if(input.isConnected&&card.number==null){
+   walletPhones.set(card,local);
+   input.value=local;
+  }
+  note.textContent='';
+ }catch(e){note.textContent=e.message+'。留空保留原记录，输入新号码将替换原记录。'}
 }
-function hideAllPhones(){document.querySelectorAll('#dlg [data-phone]').forEach(hidePhone)}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)hideAllPhones()});
-window.addEventListener('pagehide',hideAllPhones);
-$('dlg').addEventListener('input',hideAllPhones);
-$('dlg').addEventListener('close',hideAllPhones);
-function edit(key){let c=visible().find(x=>x.key===key);draft=c?JSON.parse(JSON.stringify(c)):{key:crypto.randomUUID(),name:'',owner:db.staffName||(role==='总管理'?'':role),date:today(),level:'普通会员',credit:100,stages:[false,false,false],cards:[],records:[],points:0,fee:30,invites:0,usd:0,signs:[],extra:{}};drawEdit();$('dlg').showModal()}function drawEdit(){const dialog=$('dlg');const scroll=dialog.scrollTop;const opened=new Map([...dialog.querySelectorAll('details')].map(section=>[section.dataset.section||section.querySelector('summary').textContent,section.open]));let d=draft; dialog.innerHTML=`<div class="bar" style="justify-content:space-between"><h2>${d.version?'编辑客户':'新增客户'}</h2><button onclick="$('dlg').close()">关闭</button></div>`+section('已完成阶段',`<div class="bar" style="padding:15px">${['KYC','入金','提现'].map((x,i)=>`<label style="display:flex"><input type="checkbox" style="width:auto" ${d.stages[i]?'checked':''} onchange="draft.stages[${i}]=this.checked">${x}</label>`).join('')}</div>`,true)+section('基本资料',`<div class="fields">${field('业务名字','business')}${field('客户名称或别名','name')}${field('客户ID','id')}${field('手机号','phone')}${field('客户邮箱','email','email')}${field('注册日期','date','date')}${field('会员等级','level','text',['普通会员','尊享会员'])}${field('信用分（满分100）','credit','number')}${textArea('待办事项','note')}${ownerField()}</div>`,true)+section('资金流水',['首充','续充','提款','未分类入金'].map(ledger).join(''))+['基金参与记录','IPO 申购记录','FPO 申购记录','AI交易参与记录','贷款台账'].map(t=>section(t,extra(t))).join('')+section('客户签到统计',`<p style="padding:12px">累计签到 ${(d.signs||[]).length} 次</p>`)+section('积分权益',`<div class="fields">${[['已邀请好友人数',d.invited||0],['已激活好友人数',d.invites||0],['累计签到积分',d.signPoints||0],['当前 AI 手续费（%）',d.fee],['累计已兑换 USD',d.usd]].map(([label,value])=>`<label>${label}<input value="${value}" readonly></label>`).join('')}</div>`)+section('提款银行卡',`${d.cards.map((r,i)=>`<fieldset><legend>银行卡 ${i+1}</legend><div class="fields">${nested('银行名称','cards',i,'bank')}${nested('持卡人姓名','cards',i,'holder')}${nested(r.id?'更新卡号或手机号（选填）':'卡号或手机号','cards',i,'number',null,'password')}</div><button type="button" data-phone onclick="showPhone(this,${i})">查看手机号</button><output style="margin:0 10px;overflow-wrap:anywhere"></output><button onclick="draft.cards.splice(${i},1);drawEdit()">移除此银行卡</button></fieldset>`).join('')}<button onclick="draft.cards.push({});drawEdit()">＋ 添加银行卡</button>`)+`<button class="primary" onclick="commit()">保存记录</button>${d.version?` <button class="trash-button" onclick="trashClient()">移入回收站</button>`:''}`;for(const section of dialog.querySelectorAll('details')){const label=section.dataset.section||section.querySelector('summary').textContent;if(opened.has(label))section.open=opened.get(label)}dialog.scrollTop=scroll}function ledger(kind){
+function walletDraft(){
+ const cards=[];
+ for(const card of draft.cards){
+  if(card.number==null){if(card.id)cards.push(card);continue}
+  const local=walletLocal(card.number);
+  if(!local&&!card.id)continue;
+  if(!/^\d{10}$/.test(local)){alert('请输入 Wave 钱包的 10 位本地手机号');return}
+  cards.push({...card,bank:'Wave',holder:card.holder||draft.name,number:'+225'+local});
+ }
+ return {...draft,cards};
+}
+function edit(key){let c=visible().find(x=>x.key===key);draft=c?JSON.parse(JSON.stringify(c)):{key:crypto.randomUUID(),name:'',owner:db.staffName||(role==='总管理'?'':role),date:today(),level:'普通会员',credit:100,stages:[false,false,false],cards:[],records:[],points:0,fee:30,invites:0,usd:0,signs:[],extra:{}};if(!draft.cards.length)draft.cards.push({});drawEdit();$('dlg').showModal()}function drawEdit(){const dialog=$('dlg');const scroll=dialog.scrollTop;const opened=new Map([...dialog.querySelectorAll('details')].map(section=>[section.dataset.section||section.querySelector('summary').textContent,section.open]));let d=draft; dialog.innerHTML=`<div class="bar" style="justify-content:space-between"><h2>${d.version?'编辑客户':'新增客户'}</h2><button onclick="$('dlg').close()">关闭</button></div>`+section('已完成阶段',`<div class="bar" style="padding:15px">${['KYC','入金','提现'].map((x,i)=>`<label style="display:flex"><input type="checkbox" style="width:auto" ${d.stages[i]?'checked':''} onchange="draft.stages[${i}]=this.checked">${x}</label>`).join('')}</div>`,true)+section('基本资料',`<div class="fields">${field('业务名字','business')}${field('客户名称或别名','name')}${field('客户ID','id')}${field('手机号','phone')}${field('客户邮箱','email','email')}${field('注册日期','date','date')}${field('会员等级','level','text',['普通会员','尊享会员'])}${field('信用分（满分100）','credit','number')}${textArea('待办事项','note')}${ownerField()}</div>`,true)+section('资金流水',['首充','续充','提款','未分类入金'].map(ledger).join(''))+['基金参与记录','IPO 申购记录','FPO 申购记录','AI交易参与记录','贷款台账'].map(t=>section(t,extra(t))).join('')+section('客户签到统计',`<p style="padding:12px">累计签到 ${(d.signs||[]).length} 次</p>`)+section('积分权益',`<div class="fields">${[['已邀请好友人数',d.invited||0],['已激活好友人数',d.invites||0],['累计签到积分',d.signPoints||0],['当前 AI 手续费（%）',d.fee],['累计已兑换 USD',d.usd]].map(([label,value])=>`<label>${label}<input value="${value}" readonly></label>`).join('')}</div>`)+`<details ontoggle="if(this.open)this.querySelectorAll('[data-wallet]').forEach(loadWallet)"><summary>提款钱包</summary>${d.cards.map(walletFields).join('')}<button type="button" onclick="draft.cards.push({});drawEdit()">＋ 添加 Wave 钱包</button></details>`+`<button class="primary" onclick="commit()">保存记录</button>${d.version?` <button class="trash-button" onclick="trashClient()">移入回收站</button>`:''}`;for(const section of dialog.querySelectorAll('details')){const label=section.dataset.section||section.querySelector('summary').textContent;if(opened.has(label))section.open=opened.get(label)}dialog.scrollTop=scroll}function ledger(kind){
  const label={首充:'首充资金',续充:'续充记录',提款:'提款记录',未分类入金:'历史入金（未分类）'}[kind];
  const rows=draft.records.map((row,i)=>({row,i})).filter(({row})=>(row.kind||(row.type==='出金'?'提款':'未分类入金'))===kind);
  if(kind==='未分类入金'&&!rows.length)return '';
@@ -344,7 +351,7 @@ function restoreClient(key){
  const row=db.trash.find(record=>record.key===key);
  if(row)mutate({action:'restore',key,version:row.version});
 }
-function commit(){if(!draft.name.trim()||!draft.id?.trim())return alert('请填写客户名称及 ID');if(!owners.includes(draft.owner))return alert('请选择客户负责人');mutate({action:'profile',key:draft.version?draft.key:'',version:draft.version,base:draft.version?db.clients.find(c=>c.key===draft.key):undefined,draft},true)}
+function commit(){if(!draft.name.trim()||!draft.id?.trim())return alert('请填写客户名称及 ID');if(!owners.includes(draft.owner))return alert('请选择客户负责人');const payload=walletDraft();if(!payload)return;mutate({action:'profile',key:draft.version?draft.key:'',version:draft.version,base:draft.version?db.clients.find(c=>c.key===draft.key):undefined,draft:payload},true)}
 function points(key){
  const c=visible().find(row=>row.key===key);if(!c)return;
  const operation=({1:'invite',2:'activate',3:'sign',4:'discount',5:'redeem'})[prompt('1 登记已邀请好友总数；2 激活好友；3 签到登记；4 抵扣手续费；5 兑换 USD')];
